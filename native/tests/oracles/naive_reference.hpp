@@ -30,4 +30,21 @@ std::vector<double> naive_chunked_causal_convolution(const std::vector<double>& 
                                                      int feature_width, int kernel_length,
                                                      const std::vector<int>& chunk_start_positions);
 
+// The v1 gate in double precision for H heads: LayerNorm (eps 1e-5, biased variance) ->
+// Linear -> GELU(tanh) -> Linear(2F) -> interleave (real at even indices) -> modReLU.
+// All tensors are row-major flat vectors with a leading head axis, weights stored
+// (in, out): pooled [H][M][d], layer_norm_* [H][d], hidden_weight [H][d][hidden],
+// hidden_bias [H][hidden], output_weight [H][hidden][2F], output_bias [H][2F],
+// modrelu_bias [H][F]. Returns real and imaginary parts, each [H][M][F].
+struct NaiveGateParameters {
+  std::vector<double> layer_norm_weight, layer_norm_bias, hidden_weight, hidden_bias, output_weight,
+      output_bias, modrelu_bias;
+  int head_count = 0, d_head = 0, hidden_width = 0, bin_count = 0;
+};
+struct NaiveComplexParts {
+  std::vector<double> real, imaginary;
+};
+NaiveComplexParts naive_spectral_gate(const NaiveGateParameters& parameters,
+                                      const std::vector<double>& pooled_queries, int row_count);
+
 }  // namespace spectre::oracle

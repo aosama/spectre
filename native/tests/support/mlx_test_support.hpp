@@ -15,7 +15,19 @@ namespace spectre::testing {
 namespace mx = mlx::core;
 
 // Parameterized-test base: GetParam() is the device the test must run on.
-class DeviceTest : public ::testing::TestWithParam<mx::Device> {};
+// The default device is switched too, so code that takes no explicit stream (for
+// example functions handed to value_and_grad) runs on the device under test.
+class DeviceTest : public ::testing::TestWithParam<mx::Device> {
+ protected:
+  void SetUp() override {
+    previous_default_device_ = mx::default_device();
+    mx::set_default_device(GetParam());
+  }
+  void TearDown() override { mx::set_default_device(previous_default_device_); }
+
+ private:
+  mx::Device previous_default_device_ = mx::default_device();
+};
 
 inline std::string device_test_suffix(const ::testing::TestParamInfo<mx::Device>& device_info) {
   return device_info.param.type == mx::Device::cpu ? "cpu" : "gpu";
