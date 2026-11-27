@@ -114,6 +114,7 @@ spectre_add_test_suite(spectre_unit_tests unit
 
 # Component tests exercise several modules against committed fixtures from the Python reference.
 spectre_add_test_suite(spectre_component_tests component
-  tests/component/test_spectre_layer_parity.cpp)
+  tests/component/test_spectre_layer_parity.cpp
+  tests/component/test_spectre_layer_gradients.cpp)
 target_compile_definitions(spectre_component_tests PRIVATE
   SPECTRE_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
