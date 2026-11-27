@@ -40,5 +40,5 @@ repos:
         name: python tests (reproduction and research)
         language: system
         entry: uv run pytest -q
-        files: '^((research|reproduction)/.*\.py|pyproject\.toml)$'
+        files: '^((research|reproduction|tools)/.*\.py|pyproject\.toml)$'
         pass_filenames: false

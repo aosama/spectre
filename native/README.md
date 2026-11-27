@@ -84,6 +84,14 @@ pre-commit install --allow-missing-config
 
 On each commit, only the hooks relevant to the staged files run: `native/**` runs `cmake --workflow --preset dev` (build plus every test on CPU and GPU); Python under `research/` or `reproduction/` runs `uv run pytest -q`; every file is checked for developer home paths, merge-conflict markers, oversized files and valid YAML/JSON. Run everything by hand with `pre-commit run --all-files`. If MLX is only found through a `CMakeUserPresets.json` prefix, run `cmake --workflow --preset dev-local` yourself and commit with `git commit --no-verify`, or install MLX where CMake finds it by default.
 
+## Parity fixtures
+
+`native/tests/fixtures/*.safetensors` are written by the Python reference (the source of truth, decision D6) and committed, so the C++ tests need no Python. They hold, for each layout (legacy, R10, R11) and gate (all-pass, randomized): the parameters in the C++ names and layouts, the input, a fixed cotangent, the Python output and the gradients of `sum(output * cotangent)`. Regenerate from the repo root (CPU only; needs the Issue #6 absolute-chunk-boundary fix in `research/`):
+
+```sh
+uv run python tools/parity_fixtures/export_parity_fixtures.py
+```
+
 ### Bringing GitHub Actions back
 
 The T0.2 workflow (macOS arm64 runner, MLX v0.32.5 built from source and cached, then `cmake --preset ci`, build, `ctest --preset ci`) is kept in git history: `git show 1b8a759:.github/workflows/native.yml` (commit from PR #12; the PR ref also keeps it). Re-enable by restoring that file under `.github/workflows/`; the `ci` presets above are what it runs.
@@ -104,4 +112,4 @@ spectre_layer:
 
 ## Layout
 
-See §5 of Issue #5. Implemented so far: `src/config/` (config types and the YAML loader), `src/mixing/` (chunk layout and causal query pools), `tests/unit/`, `tests/oracles/` (plain-C++ double-precision references, no MLX) and `tests/support/` (shared two-device test fixture and host/device conversion helpers). Generated artifacts (`build/`, `checkpoints/`, `data/wikitext2-gpt2-tokens.safetensors`) are git-ignored.
+See §5 of Issue #5. Implemented so far: `src/config/` (config types and the YAML loader), `src/mixing/` (chunk layout and causal query pools), `tests/unit/`, `src/gate/` (modReLU, v1 spectral gate, R11 chunk-0 initialization), `src/params/` and `src/layer/` (named parameters, safetensors I/O, the multi-head layer), `tests/component/` (Python-fixture parity), `tests/fixtures/`, `tests/oracles/` (plain-C++ double-precision references, no MLX) and `tests/support/` (shared two-device test fixture and host/device conversion helpers). Generated artifacts (`build/`, `checkpoints/`, `data/wikitext2-gpt2-tokens.safetensors`) are git-ignored.
