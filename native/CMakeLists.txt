@@ -72,7 +72,8 @@ add_library(spectre_core STATIC
   src/gate/chunk0_initialization.cpp
   src/params/named_parameters.cpp
   src/params/parameter_io.cpp
-  src/layer/spectre_layer.cpp)
+  src/layer/spectre_layer.cpp
+  src/decode/causal_decode_state.cpp)
 target_include_directories(spectre_core PUBLIC include)
 # MLX is linked now, before any tensor code exists, so a broken toolchain
 # surfaces in T0.1 rather than in the first numerical ticket.
@@ -110,7 +111,8 @@ spectre_add_test_suite(spectre_unit_tests unit
   tests/unit/test_chunk0_initialization.cpp
   tests/unit/test_named_parameters.cpp
   tests/unit/test_parameter_io.cpp
-  tests/unit/test_spectre_layer.cpp)
+  tests/unit/test_spectre_layer.cpp
+  tests/unit/test_causal_decode_state.cpp)
 
 # Component tests exercise several modules against committed fixtures from the Python reference.
 spectre_add_test_suite(spectre_component_tests component
@@ -118,3 +120,8 @@ spectre_add_test_suite(spectre_component_tests component
   tests/component/test_spectre_layer_gradients.cpp)
 target_compile_definitions(spectre_component_tests PRIVATE
   SPECTRE_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
+
+# Measurements print numbers and assert nothing; the presets exclude the label, so run them explicitly:
+#   ctest --test-dir build/<preset> -L performance-measurement -E "/gpu$" -V
+spectre_add_test_suite(spectre_performance_measurement_tests performance-measurement
+  tests/unit/test_causal_decode_timing.cpp)

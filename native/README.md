@@ -70,6 +70,8 @@ ctest --preset dev
 | `release` | Release | same selection as `dev` |
 | `ci` | Release | labels `unit`, `component`, `integration`; GPU variants (`*/gpu`) excluded. Unused while CI is off; it is what a hosted CI job should run |
 
+Performance measurements (label `performance-measurement`, print numbers, assert nothing) are excluded by the presets; run them explicitly, for example the decode-time-per-token report: `ctest --test-dir build/dev-local -L performance-measurement -V` (add `-E "/gpu$"` for CPU only).
+
 Tests carry CTest labels: `unit`, `component`, `integration`, `acceptance`, `performance-measurement` (reports numbers) and `performance` (asserts a threshold). Run one category with `ctest --preset dev -L unit`. Tests that touch MLX run on both devices and end in `/cpu` or `/gpu`.
 
 One-shot (configure, build, test): `cmake --workflow --preset dev`.
@@ -112,4 +114,4 @@ spectre_layer:
 
 ## Layout
 
-See §5 of Issue #5. Implemented so far: `src/config/` (config types and the YAML loader), `src/mixing/` (chunk layout and causal query pools), `tests/unit/`, `src/gate/` (modReLU, v1 spectral gate, R11 chunk-0 initialization), `src/params/` and `src/layer/` (named parameters, safetensors I/O, the multi-head layer), `tests/component/` (Python-fixture parity and the gradient gate), `tests/fixtures/`, `tests/oracles/` (plain-C++ double-precision references, no MLX) and `tests/support/` (shared two-device test fixture and host/device conversion helpers). Generated artifacts (`build/`, `checkpoints/`, `data/wikitext2-gpt2-tokens.safetensors`) are git-ignored.
+See §5 of Issue #5. Implemented so far: `src/config/` (config types and the YAML loader), `src/mixing/` (chunk layout and causal query pools), `tests/unit/`, `src/gate/` (modReLU, v1 spectral gate, R11 chunk-0 initialization), `src/params/` and `src/layer/` (named parameters, safetensors I/O, the multi-head layer), `src/decode/` (token-by-token causal decode with a ring buffer), `tests/component/` (Python-fixture parity and the gradient gate), `tests/fixtures/`, `tests/oracles/` (plain-C++ double-precision references, no MLX) and `tests/support/` (shared two-device test fixture and host/device conversion helpers). Generated artifacts (`build/`, `checkpoints/`, `data/wikitext2-gpt2-tokens.safetensors`) are git-ignored.
