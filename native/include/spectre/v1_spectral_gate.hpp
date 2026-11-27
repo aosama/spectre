@@ -35,6 +35,12 @@ SpectralGateParameters make_all_pass_gate_parameters(int head_count, int d_head,
                                                      int n_fft, unsigned seed,
                                                      mlx::core::StreamOrDevice stream = {});
 
+// pooled_queries (H, M, d) -> the gate MLP's output before interleaving and
+// modReLU, shaped (H, M, 2F). Throws std::invalid_argument on inconsistent shapes.
+mlx::core::array compute_gate_logits(const SpectralGateParameters& parameters,
+                                     const mlx::core::array& pooled_queries,
+                                     mlx::core::StreamOrDevice stream = {});
+
 // pooled_queries (H, M, d) -> spectral gate (H, M, F) complex64.
 // The 2F outputs are interleaved: real parts at even indices, imaginary at odd
 // (trap 6). Throws std::invalid_argument on inconsistent shapes.

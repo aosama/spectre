@@ -107,15 +107,18 @@ SpectralGateParameters make_all_pass_gate_parameters(int head_count, int d_head,
   };
 }
 
-mx::array compute_spectral_gate(const SpectralGateParameters& parameters, const mx::array& pooled_queries,
-                                mx::StreamOrDevice stream) {
+mx::array compute_gate_logits(const SpectralGateParameters& parameters, const mx::array& pooled_queries,
+                              mx::StreamOrDevice stream) {
   validate_gate_inputs(parameters, pooled_queries);
   const mx::array normalized = layer_norm_per_head(parameters, pooled_queries, stream);
   const mx::array hidden_activations =
       gelu_tanh(head_linear(normalized, parameters.hidden_weight, parameters.hidden_bias, stream), stream);
-  const mx::array gate_logits =
-      head_linear(hidden_activations, parameters.output_weight, parameters.output_bias, stream);  // (H, M, 2F)
+  return head_linear(hidden_activations, parameters.output_weight, parameters.output_bias, stream);
+}
 
+mx::array compute_spectral_gate(const SpectralGateParameters& parameters, const mx::array& pooled_queries,
+                                mx::StreamOrDevice stream) {
+  const mx::array gate_logits = compute_gate_logits(parameters, pooled_queries, stream);  // (H, M, 2F)
   const int head_count = gate_logits.shape(0);
   const int row_count = gate_logits.shape(1);
   const int output_width = gate_logits.shape(2);
