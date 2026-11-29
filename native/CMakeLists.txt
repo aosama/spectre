@@ -77,7 +77,23 @@ add_library(spectre_core STATIC
   src/params/parameter_io.cpp
   src/layer/spectre_layer.cpp
   src/decode/causal_decode_state.cpp
-  src/compute/matmul_precision.cpp)
+  src/config/experiment_config.cpp
+  src/compute/matmul_precision.cpp
+  src/data/token_blocks.cpp
+  src/model/dropout.cpp
+  src/model/parameter_roles.cpp
+  src/model/token_mixer.cpp
+  src/model/gpt2_weights.cpp
+  src/model/gpt2_model.cpp
+  src/model/transplant.cpp
+  src/train/progress_reporter.cpp
+  src/train/lr_schedule.cpp
+  src/train/adamw.cpp
+  src/train/gradient_clipping.cpp
+  src/train/checkpoint.cpp
+  src/train/trainer.cpp
+  src/eval/perplexity.cpp
+  src/apps/command_line.cpp)
 target_include_directories(spectre_core PUBLIC include)
 # MLX is linked now, before any tensor code exists, so a broken toolchain
 # surfaces in T0.1 rather than in the first numerical ticket.
@@ -120,12 +136,32 @@ spectre_add_test_suite(spectre_unit_tests unit
   tests/unit/test_parameter_io.cpp
   tests/unit/test_spectre_layer.cpp
   tests/unit/test_causal_decode_state.cpp
-  tests/unit/test_matmul_precision.cpp)
+  tests/unit/test_token_blocks.cpp
+  tests/unit/test_dropout.cpp
+  tests/unit/test_adamw.cpp
+  tests/unit/test_lr_schedule.cpp
+  tests/unit/test_gradient_clipping.cpp
+  tests/unit/test_progress_reporter.cpp
+  tests/unit/test_experiment_config.cpp
+  tests/unit/test_matmul_precision.cpp
+  tests/unit/test_gpt2_model.cpp
+  tests/unit/test_transplant.cpp
+  tests/unit/test_checkpoint.cpp
+  tests/unit/test_trainer.cpp)
 
 # Component tests exercise several modules against committed fixtures from the Python reference.
 spectre_add_test_suite(spectre_component_tests component
   tests/component/test_spectre_layer_parity.cpp
-  tests/component/test_spectre_layer_gradients.cpp)
+  tests/component/test_spectre_layer_gradients.cpp
+  tests/component/test_gpt2_fixtures.cpp)
+
+add_executable(spectre_train apps/spectre_train.cpp)
+target_link_libraries(spectre_train PRIVATE spectre_core spectre_warnings)
+
+add_executable(spectre_eval apps/spectre_eval.cpp)
+target_link_libraries(spectre_eval PRIVATE spectre_core spectre_warnings)
+target_compile_definitions(spectre_unit_tests PRIVATE
+  SPECTRE_CONFIG_DIR="${CMAKE_CURRENT_SOURCE_DIR}/configs")
 target_compile_definitions(spectre_component_tests PRIVATE
   SPECTRE_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
 

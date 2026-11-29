@@ -1,0 +1,384 @@
+#include "spectre/experiment_config.hpp"
+
+#include <array>
+#include <fstream>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+
+#include <yaml-cpp/yaml.h>
+
+#include "spectre/yaml_config_loader.hpp"
+
+namespace spectre {
+
+namespace {
+
+constexpr std::array<std::string_view, 6> kTopLevelKeys = {
+    "compute", "gpt2", "data", "spectre_layer", "training", "eval"};
+
+constexpr std::array<std::string_view, 2> kComputeKeys = {"device", "matmul_precision"};
+constexpr std::array<std::string_view, 2> kGpt2Keys = {"head_count", "weights_path"};
+constexpr std::array<std::string_view, 1> kDataKeys = {"tokens_path"};
+constexpr std::array<std::string_view, 22> kTrainingKeys = {
+    "mixer",
+    "chunk0_initialization",
+    "cotraining",
+    "resume",
+    "micro_batch",
+    "accumulation_steps",
+    "max_epochs",
+    "warmup_steps",
+    "learning_rate_peak",
+    "learning_rate_floor",
+    "weight_decay",
+    "gradient_clip_norm",
+    "early_stop_patience",
+    "wall_clock_budget_seconds",
+    "save_every_steps",
+    "log_every_steps",
+    "seed",
+    "checkpoint_directory",
+    "run_name",
+    "embedding_dropout",
+    "residual_dropout",
+    "attention_dropout"};
+constexpr std::array<std::string_view, 4> kEvalKeys = {"mixer", "split", "micro_batch", "checkpoint_path"};
+
+template <std::size_t key_count>
+bool is_known_key(const std::string& key_name, const std::array<std::string_view, key_count>& known_keys) {
+  for (const std::string_view known_key : known_keys) {
+    if (key_name == known_key) {
+      return true;
+    }
+  }
+  return false;
+}
+
+template <std::size_t key_count>
+void reject_unknown_keys(const YAML::Node& section, const std::string& section_name,
+                         const std::array<std::string_view, key_count>& known_keys) {
+  for (const auto& key_and_node : section) {
+    if (!key_and_node.first.IsScalar()) {
+      throw std::invalid_argument("keys in the " + section_name + " section must be plain names");
+    }
+    const std::string key_name = key_and_node.first.Scalar();
+    if (!is_known_key(key_name, known_keys)) {
+      throw std::invalid_argument("unknown key '" + key_name + "' in " + section_name + " section");
+    }
+  }
+}
+
+YAML::Node require_mapping(const YAML::Node& document, const char* section_name) {
+  const YAML::Node section = document[section_name];
+  if (!section || !section.IsMap()) {
+    throw std::invalid_argument(std::string("missing '") + section_name + "' mapping");
+  }
+  return section;
+}
+
+YAML::Node require_key(const YAML::Node& section, const char* section_name, const char* key_name) {
+  const YAML::Node key_node = section[key_name];
+  if (!key_node) {
+    throw std::invalid_argument(std::string("missing required key '") + key_name + "' in " + section_name);
+  }
+  return key_node;
+}
+
+std::string scalar_text(const YAML::Node& key_node) {
+  return key_node.IsScalar() ? key_node.Scalar() : "a list or map";
+}
+
+int read_int(const YAML::Node& section, const char* section_name, const char* key_name) {
+  const YAML::Node key_node = require_key(section, section_name, key_name);
+  try {
+    return key_node.as<int>();
+  } catch (const YAML::Exception&) {
+    throw std::invalid_argument(std::string(section_name) + " key '" + key_name + "' must be an integer, got '" +
+                                scalar_text(key_node) + "'");
+  }
+}
+
+double read_double(const YAML::Node& section, const char* section_name, const char* key_name) {
+  const YAML::Node key_node = require_key(section, section_name, key_name);
+  try {
+    return key_node.as<double>();
+  } catch (const YAML::Exception&) {
+    throw std::invalid_argument(std::string(section_name) + " key '" + key_name + "' must be a number, got '" +
+                                scalar_text(key_node) + "'");
+  }
+}
+
+bool read_bool(const YAML::Node& section, const char* section_name, const char* key_name) {
+  const YAML::Node key_node = require_key(section, section_name, key_name);
+  try {
+    return key_node.as<bool>();
+  } catch (const YAML::Exception&) {
+    throw std::invalid_argument(std::string(section_name) + " key '" + key_name + "' must be true or false, got '" +
+                                scalar_text(key_node) + "'");
+  }
+}
+
+std::string read_text(const YAML::Node& section, const char* section_name, const char* key_name) {
+  const YAML::Node key_node = require_key(section, section_name, key_name);
+  if (!key_node.IsScalar()) {
+    throw std::invalid_argument(std::string(section_name) + " key '" + key_name + "' must be text");
+  }
+  return key_node.Scalar();
+}
+
+void require_positive(int number, const char* key_name) {
+  if (number <= 0) {
+    throw std::invalid_argument(std::string(key_name) + " must be positive, got " + std::to_string(number));
+  }
+}
+
+void require_non_negative(int number, const char* key_name) {
+  if (number < 0) {
+    throw std::invalid_argument(std::string(key_name) + " must be >= 0, got " + std::to_string(number));
+  }
+}
+
+float read_dropout(const YAML::Node& section, const char* key_name) {
+  const double drop_probability = read_double(section, "training", key_name);
+  if (!(drop_probability >= 0.0) || drop_probability >= 1.0) {
+    throw std::invalid_argument(std::string(key_name) + " must be in [0, 1)");
+  }
+  return static_cast<float>(drop_probability);
+}
+
+MixerChoice read_mixer(const YAML::Node& section, const char* section_name) {
+  const std::string mixer_name = read_text(section, section_name, "mixer");
+  if (mixer_name == "softmax") {
+    return MixerChoice::SoftmaxAttention;
+  }
+  if (mixer_name == "spectre") {
+    return MixerChoice::Spectre;
+  }
+  throw std::invalid_argument(std::string(section_name) + " mixer must be 'softmax' or 'spectre', got '" +
+                              mixer_name + "'");
+}
+
+ComputeDeviceKind read_device(const YAML::Node& compute_section) {
+  const std::string device_name = read_text(compute_section, "compute", "device");
+  if (device_name == "cpu") {
+    return ComputeDeviceKind::Cpu;
+  }
+  if (device_name == "gpu") {
+    return ComputeDeviceKind::Gpu;
+  }
+  throw std::invalid_argument("compute device must be 'cpu' or 'gpu', got '" + device_name + "'");
+}
+
+MatmulPrecision read_matmul_precision(const YAML::Node& compute_section) {
+  if (!compute_section["matmul_precision"]) {
+    return MatmulPrecision::Float32;
+  }
+  const std::string precision_name = read_text(compute_section, "compute", "matmul_precision");
+  if (precision_name == "float32") {
+    return MatmulPrecision::Float32;
+  }
+  if (precision_name == "tf32") {
+    return MatmulPrecision::TensorFloat32;
+  }
+  throw std::invalid_argument("compute matmul_precision must be 'float32' or 'tf32', got '" + precision_name + "'");
+}
+
+YAML::Node parse_document(const std::string& yaml_text) {
+  YAML::Node document;
+  try {
+    document = YAML::Load(yaml_text);
+  } catch (const YAML::Exception& parse_error) {
+    throw std::invalid_argument(std::string("invalid YAML: ") + parse_error.what());
+  }
+  if (!document.IsMap()) {
+    throw std::invalid_argument("the config must be a YAML mapping");
+  }
+  reject_unknown_keys(document, "top-level", kTopLevelKeys);
+  return document;
+}
+
+void validate_training_ranges(const TrainingRunConfig& training) {
+  require_positive(training.micro_batch, "micro_batch");
+  require_positive(training.accumulation_steps, "accumulation_steps");
+  require_positive(training.max_epochs, "max_epochs");
+  require_non_negative(training.warmup_steps, "warmup_steps");
+  require_positive(training.early_stop_patience, "early_stop_patience");
+  require_positive(training.save_every_steps, "save_every_steps");
+  require_positive(training.log_every_steps, "log_every_steps");
+  require_non_negative(training.seed, "seed");
+  if (!(training.learning_rate_peak > 0.0) || training.learning_rate_floor < 0.0 ||
+      training.learning_rate_floor > training.learning_rate_peak) {
+    throw std::invalid_argument("learning_rate_floor must be in [0, learning_rate_peak] and the peak must be positive");
+  }
+  if (!(training.weight_decay >= 0.0) || !(training.gradient_clip_norm > 0.0) ||
+      !(training.wall_clock_budget_seconds > 0.0)) {
+    throw std::invalid_argument("weight_decay must be >= 0, and clip norm and wall-clock budget must be positive");
+  }
+  if (training.checkpoint_directory.empty() || training.run_name.empty()) {
+    throw std::invalid_argument("checkpoint_directory and run_name must be non-empty");
+  }
+}
+
+TrainingRunConfig read_training(const YAML::Node& section) {
+  reject_unknown_keys(section, "training", kTrainingKeys);
+  TrainingRunConfig training;
+  training.mixer = read_mixer(section, "training");
+  training.chunk0_initialization = read_bool(section, "training", "chunk0_initialization");
+  training.cotraining = read_bool(section, "training", "cotraining");
+  training.resume = read_bool(section, "training", "resume");
+  training.micro_batch = read_int(section, "training", "micro_batch");
+  training.accumulation_steps = read_int(section, "training", "accumulation_steps");
+  training.max_epochs = read_int(section, "training", "max_epochs");
+  training.warmup_steps = read_int(section, "training", "warmup_steps");
+  training.learning_rate_peak = read_double(section, "training", "learning_rate_peak");
+  training.learning_rate_floor = read_double(section, "training", "learning_rate_floor");
+  training.weight_decay = read_double(section, "training", "weight_decay");
+  training.gradient_clip_norm = read_double(section, "training", "gradient_clip_norm");
+  training.early_stop_patience = read_int(section, "training", "early_stop_patience");
+  training.wall_clock_budget_seconds = read_double(section, "training", "wall_clock_budget_seconds");
+  training.save_every_steps = read_int(section, "training", "save_every_steps");
+  training.log_every_steps = read_int(section, "training", "log_every_steps");
+  training.seed = read_int(section, "training", "seed");
+  training.checkpoint_directory = read_text(section, "training", "checkpoint_directory");
+  training.run_name = read_text(section, "training", "run_name");
+  training.embedding_dropout = read_dropout(section, "embedding_dropout");
+  training.residual_dropout = read_dropout(section, "residual_dropout");
+  training.attention_dropout = read_dropout(section, "attention_dropout");
+  validate_training_ranges(training);
+  return training;
+}
+
+EvaluationConfig read_evaluation(const YAML::Node& section) {
+  reject_unknown_keys(section, "eval", kEvalKeys);
+  EvaluationConfig evaluation;
+  evaluation.mixer = read_mixer(section, "eval");
+  evaluation.split = read_text(section, "eval", "split");
+  evaluation.micro_batch = read_int(section, "eval", "micro_batch");
+  evaluation.checkpoint_path = read_text(section, "eval", "checkpoint_path");
+  require_positive(evaluation.micro_batch, "micro_batch");
+  if (evaluation.split != "train" && evaluation.split != "validation" && evaluation.split != "test") {
+    throw std::invalid_argument("eval split must be train, validation, or test, got '" + evaluation.split + "'");
+  }
+  return evaluation;
+}
+
+void check_spectre_section(const ExperimentConfig& experiment) {
+  const bool training_needs_spectre = experiment.training && experiment.training->mixer == MixerChoice::Spectre;
+  const bool evaluation_needs_spectre = experiment.evaluation && experiment.evaluation->mixer == MixerChoice::Spectre;
+  if ((training_needs_spectre || evaluation_needs_spectre) && !experiment.spectre_layer) {
+    throw std::invalid_argument("a spectre mixer requires a spectre_layer section");
+  }
+  if (experiment.training && experiment.training->chunk0_initialization) {
+    if (!experiment.spectre_layer || experiment.spectre_layer->causal_chunk_count < 2) {
+      throw std::invalid_argument("chunk0_initialization requires spectre_layer causal_chunk_count >= 2");
+    }
+    if (experiment.training->mixer != MixerChoice::Spectre) {
+      throw std::invalid_argument("chunk0_initialization applies only to the spectre mixer");
+    }
+  }
+  if (experiment.spectre_layer && experiment.gpt2 &&
+      experiment.spectre_layer->head_count != experiment.gpt2->head_count) {
+    throw std::invalid_argument("spectre_layer head_count must match gpt2 head_count");
+  }
+}
+
+const char* missing_section_message(const char* section_name) {
+  return section_name;
+}
+
+template <typename section_type>
+const section_type& require_section(const std::optional<section_type>& section, const char* section_name) {
+  if (!section) {
+    throw std::invalid_argument(std::string("config is missing the ") + missing_section_message(section_name) +
+                                " section");
+  }
+  return *section;
+}
+
+}  // namespace
+
+ExperimentConfig parse_experiment_config(const std::string& yaml_text) {
+  const YAML::Node document = parse_document(yaml_text);
+  ExperimentConfig experiment;
+  if (document["compute"]) {
+    const YAML::Node compute_section = require_mapping(document, "compute");
+    reject_unknown_keys(compute_section, "compute", kComputeKeys);
+    experiment.compute.device = read_device(compute_section);
+    experiment.compute.matmul_precision = read_matmul_precision(compute_section);
+  }
+  if (document["gpt2"]) {
+    const YAML::Node gpt2_section = require_mapping(document, "gpt2");
+    reject_unknown_keys(gpt2_section, "gpt2", kGpt2Keys);
+    Gpt2SourceConfig gpt2;
+    gpt2.head_count = read_int(gpt2_section, "gpt2", "head_count");
+    gpt2.weights_path = read_text(gpt2_section, "gpt2", "weights_path");
+    require_positive(gpt2.head_count, "head_count");
+    if (gpt2.weights_path.empty()) {
+      throw std::invalid_argument("gpt2 weights_path must be non-empty");
+    }
+    experiment.gpt2 = gpt2;
+  }
+  if (document["data"]) {
+    const YAML::Node data_section = require_mapping(document, "data");
+    reject_unknown_keys(data_section, "data", kDataKeys);
+    TokenDataConfig token_data;
+    token_data.tokens_path = read_text(data_section, "data", "tokens_path");
+    if (token_data.tokens_path.empty()) {
+      throw std::invalid_argument("data tokens_path must be non-empty");
+    }
+    experiment.token_data = token_data;
+  }
+  if (document["spectre_layer"]) {
+    experiment.spectre_layer = parse_spectre_layer_config(yaml_text);
+  }
+  if (document["training"]) {
+    experiment.training = read_training(require_mapping(document, "training"));
+  }
+  if (document["eval"]) {
+    experiment.evaluation = read_evaluation(require_mapping(document, "eval"));
+  }
+  check_spectre_section(experiment);
+  return experiment;
+}
+
+ExperimentConfig load_experiment_config(const std::filesystem::path& config_path) {
+  std::ifstream config_stream(config_path);
+  if (!std::filesystem::is_regular_file(config_path) || !config_stream) {
+    throw std::runtime_error("cannot read config file: " + config_path.string());
+  }
+  std::ostringstream config_text;
+  config_text << config_stream.rdbuf();
+  return parse_experiment_config(config_text.str());
+}
+
+mlx::core::Device device_of(const ExperimentConfig& experiment) {
+  if (experiment.compute.device == ComputeDeviceKind::Gpu) {
+    return mlx::core::Device::gpu;
+  }
+  return mlx::core::Device::cpu;
+}
+
+void apply_compute_config(const ExperimentConfig& experiment) {
+  mlx::core::set_default_device(device_of(experiment));
+  apply_matmul_precision(experiment.compute.matmul_precision);
+}
+
+const Gpt2SourceConfig& require_gpt2_source(const ExperimentConfig& experiment) {
+  return require_section(experiment.gpt2, "gpt2");
+}
+
+const TokenDataConfig& require_token_data(const ExperimentConfig& experiment) {
+  return require_section(experiment.token_data, "data");
+}
+
+const TrainingRunConfig& require_training_run(const ExperimentConfig& experiment) {
+  return require_section(experiment.training, "training");
+}
+
+const EvaluationConfig& require_evaluation(const ExperimentConfig& experiment) {
+  return require_section(experiment.evaluation, "eval");
+}
+
+}  // namespace spectre

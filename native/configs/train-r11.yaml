@@ -1,0 +1,38 @@
+# R11: R10 with every chunk initialized from the empty-prefix gate.
+compute:
+  device: cpu
+gpt2:
+  head_count: 12
+  weights_path: weights/gpt2-small.safetensors
+data:
+  tokens_path: data/wikitext2-gpt2-tokens.safetensors
+spectre_layer:
+  d_model: 768
+  head_count: 12
+  n_fft: 1024
+  gate_hidden_width: 64
+  causal_chunk_count: 4
+  gate_pooling: causal_prefix_mean
+training:
+  mixer: spectre
+  chunk0_initialization: true
+  cotraining: false
+  resume: false
+  micro_batch: 8
+  accumulation_steps: 4
+  max_epochs: 10
+  warmup_steps: 100
+  learning_rate_peak: 0.0003
+  learning_rate_floor: 0.00002
+  weight_decay: 0.05
+  gradient_clip_norm: 1.0
+  early_stop_patience: 2
+  wall_clock_budget_seconds: 1800
+  save_every_steps: 25
+  log_every_steps: 25
+  seed: 42
+  checkpoint_directory: checkpoints
+  run_name: r11
+  embedding_dropout: 0.1
+  residual_dropout: 0.1
+  attention_dropout: 0.0

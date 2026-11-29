@@ -1,0 +1,14 @@
+# GPT-2 small, softmax attention, WikiText-2 test split.
+# Paths are relative to the repo root. Weights are not in the repo.
+compute:
+  device: cpu
+gpt2:
+  head_count: 12
+  weights_path: weights/gpt2-small.safetensors
+data:
+  tokens_path: data/wikitext2-gpt2-tokens.safetensors
+eval:
+  mixer: softmax
+  split: test
+  micro_batch: 1
+  checkpoint_path: ""

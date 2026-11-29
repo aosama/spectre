@@ -1,0 +1,138 @@
+#include "spectre/progress_reporter.hpp"
+
+#include <chrono>
+#include <condition_variable>
+#include <iomanip>
+#include <mutex>
+#include <sstream>
+#include <thread>
+#include <utility>
+
+namespace spectre {
+
+namespace {
+
+class SteadyProgressClock : public ProgressClock {
+ public:
+  double seconds() const override {
+    const auto elapsed = std::chrono::steady_clock::now() - started_;
+    return std::chrono::duration<double>(elapsed).count();
+  }
+
+ private:
+  std::chrono::steady_clock::time_point started_ = std::chrono::steady_clock::now();
+};
+
+std::string format_eta(double fraction_complete, double elapsed_seconds) {
+  // At the start there is no rate yet, so a made-up ETA would be a lie.
+  if (fraction_complete <= 0.0 || fraction_complete > 1.0) {
+    return "ETA unknown";
+  }
+  const double remaining_seconds = elapsed_seconds / fraction_complete * (1.0 - fraction_complete);
+  const int remaining_whole = static_cast<int>(remaining_seconds);
+  const int eta_minutes = remaining_whole / 60;
+  const int eta_seconds = remaining_whole % 60;
+  return "ETA " + std::to_string(eta_minutes) + "m" + (eta_seconds < 10 ? "0" : "") + std::to_string(eta_seconds) + "s";
+}
+
+}  // namespace
+
+struct ProgressReporter::State {
+  std::string job_name;
+  std::ostream* output = nullptr;
+  const ProgressClock* clock = nullptr;
+  std::unique_ptr<ProgressClock> owned_clock;
+  std::mutex mutex;
+  std::condition_variable wake;
+  std::string detail;
+  double fraction_complete = 0.0;
+  double started_at = -1.0;
+  double last_print_at = -1.0;
+  bool stop_thread = false;
+  bool thread_started = false;
+  std::thread heartbeat;
+
+  void print_locked(double now_seconds) {
+    const double elapsed = now_seconds - started_at;
+    std::ostringstream line;
+    line << "[heartbeat] " << job_name << " " << std::fixed << std::setprecision(1) << (100.0 * fraction_complete)
+         << "% " << detail << " elapsed " << static_cast<int>(elapsed) << "s "
+         << format_eta(fraction_complete, elapsed) << "\n";
+    *output << line.str() << std::flush;
+    last_print_at = now_seconds;
+  }
+
+  void note(double fraction, const std::string& next_detail) {
+    std::lock_guard<std::mutex> lock(mutex);
+    fraction_complete = fraction;
+    detail = next_detail;
+    const double now_seconds = clock->seconds();
+    if (started_at < 0.0) {
+      started_at = now_seconds;
+    }
+    const bool is_first_print = last_print_at < 0.0;
+    const bool interval_elapsed = !is_first_print && (now_seconds - last_print_at) >= 5.0;
+    const bool finished = fraction >= 1.0;
+    if (is_first_print || interval_elapsed || finished) {
+      print_locked(now_seconds);
+    }
+  }
+
+  void run_heartbeat() {
+    std::unique_lock<std::mutex> lock(mutex);
+    while (!stop_thread) {
+      wake.wait_for(lock, std::chrono::seconds(5));
+      if (stop_thread || started_at < 0.0) {
+        continue;
+      }
+      const double now_seconds = clock->seconds();
+      if (now_seconds - last_print_at >= 5.0) {
+        print_locked(now_seconds);
+      }
+    }
+  }
+
+  void start() {
+    thread_started = true;
+    heartbeat = std::thread(&State::run_heartbeat, this);
+  }
+};
+
+ProgressReporter::ProgressReporter(std::string job_name, std::ostream& output, bool run_thread)
+    : state_(std::make_unique<State>()) {
+  state_->owned_clock = std::make_unique<SteadyProgressClock>();
+  state_->job_name = std::move(job_name);
+  state_->output = &output;
+  state_->clock = state_->owned_clock.get();
+  if (run_thread) {
+    state_->start();
+  }
+}
+
+ProgressReporter::ProgressReporter(std::string job_name, std::ostream& output, const ProgressClock& clock,
+                                   bool run_thread)
+    : state_(std::make_unique<State>()) {
+  state_->job_name = std::move(job_name);
+  state_->output = &output;
+  state_->clock = &clock;
+  if (run_thread) {
+    state_->start();
+  }
+}
+
+ProgressReporter::~ProgressReporter() {
+  if (state_ && state_->thread_started) {
+    {
+      std::lock_guard<std::mutex> lock(state_->mutex);
+      state_->stop_thread = true;
+    }
+    state_->wake.notify_one();
+    state_->heartbeat.join();
+  }
+}
+
+void ProgressReporter::update(double fraction_complete, const std::string& detail) {
+  state_->note(fraction_complete, detail);
+}
+
+}  // namespace spectre

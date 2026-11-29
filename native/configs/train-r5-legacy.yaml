@@ -1,0 +1,41 @@
+# R5: SPECTRE transplant, legacy whole-window gate, frozen backbone.
+# The 8-epoch WikiText run is manual (ctest label acceptance). device stays cpu
+# until a run is explicitly moved to the GPU.
+compute:
+  device: cpu
+gpt2:
+  head_count: 12
+  weights_path: weights/gpt2-small.safetensors
+data:
+  tokens_path: data/wikitext2-gpt2-tokens.safetensors
+spectre_layer:
+  d_model: 768
+  head_count: 12
+  n_fft: 1024
+  gate_hidden_width: 64
+  causal_chunk_count: 0
+  gate_pooling: whole_window_legacy
+training:
+  mixer: spectre
+  chunk0_initialization: false
+  cotraining: false
+  resume: false
+  micro_batch: 8
+  accumulation_steps: 4
+  max_epochs: 10
+  warmup_steps: 100
+  learning_rate_peak: 0.0003
+  learning_rate_floor: 0.00002
+  weight_decay: 0.05
+  gradient_clip_norm: 1.0
+  early_stop_patience: 2
+  wall_clock_budget_seconds: 1800
+  save_every_steps: 25
+  log_every_steps: 25
+  seed: 42
+  checkpoint_directory: checkpoints
+  run_name: r5-legacy
+  embedding_dropout: 0.1
+  residual_dropout: 0.1
+  # The SPECTRE mixer has no attention matrix. MLP residual dropout still applies.
+  attention_dropout: 0.0

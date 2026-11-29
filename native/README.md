@@ -94,6 +94,27 @@ On each commit, only the hooks relevant to the staged files run: `native/**` run
 uv run python tools/parity_fixtures/export_parity_fixtures.py
 ```
 
+Tiny GPT-2 fixtures (softmax eager logits, one frozen-backbone AdamW step, all-pass SPECTRE logits) live next to those files. Regenerate from the repo root:
+
+```sh
+uv run python tools/gpt2_fixtures/export_gpt2_fixtures.py
+```
+
+## GPT-2 train and eval
+
+`spectre_train` and `spectre_eval` take exactly one `--config <file.yaml>`. The examples in `native/configs/` use paths relative to the repo root and set `compute.device: cpu`. Run from the repo root, after building with the `dev-local` preset when that is how MLX was found:
+
+```sh
+./native/build/dev-local/spectre_train --config native/configs/train-r10.yaml
+./native/build/dev-local/spectre_eval --config native/configs/eval-gpt2-baseline.yaml
+```
+
+`compute.matmul_precision` is `float32` (default) or `tf32`. MLX defaults to TF32 matmul on GPUs with matrix units (Apple M5), which is about 8e-4 relative error and breaks parity, so the default is full float32; `tf32` roughly halves GPU eval time (baseline perplexity 30.33 becomes 30.29).
+
+`weights/gpt2-small.safetensors` and `data/wikitext2-gpt2-tokens.safetensors` are not in the repo. The token file is produced from the repo root by `uv run python tools/datasets/export_wikitext2_tokens.py` (train 2347, validation 242, test 277 blocks of 1024). Point `gpt2.weights_path` at a local copy of the GPT-2 small safetensors file with a relative path; do not commit that path if it is machine-specific.
+
+Configs: `eval-gpt2-baseline.yaml` (softmax, test split), `train-r5-legacy.yaml` (legacy whole-window gate), `train-r10.yaml`, `train-r11.yaml` (chunk-0 init), and the two `*-cotraining.yaml` files (patience 3). SPECTRE configs set attention dropout to 0. The 8-epoch acceptance runs are these commands, launched by hand. They are not part of default ctest, and they are not given a test that pretends the run already happened.
+
 ### Bringing GitHub Actions back
 
 The T0.2 workflow (macOS arm64 runner, MLX v0.32.5 built from source and cached, then `cmake --preset ci`, build, `ctest --preset ci`) is kept in git history: `git show 1b8a759:.github/workflows/native.yml` (commit from PR #12; the PR ref also keeps it). Re-enable by restoring that file under `.github/workflows/`; the `ci` presets above are what it runs.
@@ -114,4 +135,4 @@ spectre_layer:
 
 ## Layout
 
-See §5 of Issue #5. Implemented so far: `src/config/` (config types and the YAML loader), `src/mixing/` (chunk layout and causal query pools), `tests/unit/`, `src/gate/` (modReLU, v1 spectral gate, R11 chunk-0 initialization), `src/params/` and `src/layer/` (named parameters, safetensors I/O, the multi-head layer), `src/decode/` (token-by-token causal decode with a ring buffer), `tests/component/` (Python-fixture parity and the gradient gate), `tests/fixtures/`, `tests/oracles/` (plain-C++ double-precision references, no MLX) and `tests/support/` (shared two-device test fixture and host/device conversion helpers). Generated artifacts (`build/`, `checkpoints/`, `data/wikitext2-gpt2-tokens.safetensors`) are git-ignored.
+See §5 of Issue #5. Implemented so far: `src/config/` (config types, the YAML loader, and the experiment file), `src/mixing/` (chunk layout and causal query pools), `src/gate/` (modReLU, v1 spectral gate, R11 chunk-0 initialization), `src/params/` and `src/layer/` (named parameters, safetensors I/O, the multi-head layer), `src/decode/` (token-by-token causal decode with a ring buffer), `src/data/` (token-block loader), `src/model/` (dropout, GPT-2 import, softmax and SPECTRE mixers, transplant), `src/train/` (AdamW, the schedule, clipping, checkpoints, the trainer), `src/eval/` (perplexity), `apps/` (`spectre_train`, `spectre_eval`), `tests/unit/`, `tests/component/` (Python-fixture parity), `tests/fixtures/`, `tests/oracles/` (plain-C++ double-precision references, no MLX) and `tests/support/`. Generated artifacts (`build/`, `checkpoints/`, `data/wikitext2-gpt2-tokens.safetensors`) are git-ignored.

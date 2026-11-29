@@ -1,0 +1,49 @@
+#include <gtest/gtest.h>
+
+#include <cmath>
+#include <stdexcept>
+
+#include "spectre/lr_schedule.hpp"
+
+namespace {
+
+spectre::LearningRateSchedule recipe() {
+  spectre::LearningRateSchedule schedule;
+  schedule.warmup_steps = 100;
+  schedule.peak = 3e-4;
+  schedule.floor = 2e-5;
+  return schedule;
+}
+
+}  // namespace
+
+TEST(LearningRateSchedule, should_warm_up_linearly_and_return_to_the_peak_at_the_cosine_start) {
+  const spectre::LearningRateSchedule schedule = recipe();
+  EXPECT_DOUBLE_EQ(spectre::learning_rate_at_step(0, 200, schedule), schedule.peak / 100.0);
+  EXPECT_DOUBLE_EQ(spectre::learning_rate_at_step(99, 200, schedule), schedule.peak);
+  EXPECT_DOUBLE_EQ(spectre::learning_rate_at_step(100, 200, schedule), schedule.peak);
+}
+
+TEST(LearningRateSchedule, should_not_land_exactly_on_the_floor_at_the_last_step) {
+  const spectre::LearningRateSchedule schedule = recipe();
+  const double last = spectre::learning_rate_at_step(199, 200, schedule);
+  const double progress = 99.0 / 100.0;
+  const double expected = schedule.floor + 0.5 * (schedule.peak - schedule.floor) * (1.0 + std::cos(M_PI * progress));
+  EXPECT_DOUBLE_EQ(last, expected);
+  EXPECT_GT(last, schedule.floor);
+  EXPECT_LT(last, schedule.peak);
+}
+
+TEST(LearningRateSchedule, should_reject_a_negative_step_and_a_floor_above_the_peak) {
+  const spectre::LearningRateSchedule schedule = recipe();
+  EXPECT_THROW(spectre::learning_rate_at_step(-1, 200, schedule), std::invalid_argument);
+  spectre::LearningRateSchedule inverted = schedule;
+  inverted.floor = inverted.peak + 1.0;
+  EXPECT_THROW(spectre::learning_rate_at_step(0, 10, inverted), std::invalid_argument);
+}
+
+TEST(LearningRateSchedule, should_start_the_cosine_at_the_peak_when_there_is_no_warmup) {
+  spectre::LearningRateSchedule schedule = recipe();
+  schedule.warmup_steps = 0;
+  EXPECT_DOUBLE_EQ(spectre::learning_rate_at_step(0, 10, schedule), schedule.peak);
+}
