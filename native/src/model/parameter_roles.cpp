@@ -6,6 +6,9 @@ namespace spectre {
 
 namespace {
 
+// Co-training moves the pretrained backbone 30x slower than the new mixer: the
+// Python recipe's backbone peak is 1e-5 against the mixer's 3e-4. A faster
+// backbone forgets its pretraining before the transplanted mixer has adapted.
 constexpr float kBackboneLearningRateScale = 1.0f / 30.0f;
 
 bool ends_with(const std::string& parameter_name, const std::string& suffix) {

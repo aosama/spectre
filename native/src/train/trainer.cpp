@@ -16,11 +16,10 @@
 
 #include "spectre/gradient_clipping.hpp"
 #include "spectre/lr_schedule.hpp"
-#include "spectre/parameter_io.hpp"
+#include "spectre/model_assembly.hpp"
 #include "spectre/parameter_roles.hpp"
 #include "spectre/perplexity.hpp"
 #include "spectre/token_blocks.hpp"
-#include "spectre/transplant.hpp"
 
 namespace mx = mlx::core;
 
@@ -198,40 +197,26 @@ Gpt2ForwardOptions training_forward_options(const TrainingRunConfig& training) {
   return options;
 }
 
-Gpt2ModelSpec training_spec(const ImportedGpt2& imported, const ExperimentConfig& experiment,
-                            const TrainingRunConfig& training) {
+// Everything a training run mutates between steps, kept together so the step
+// helpers take one argument instead of six out-parameters.
+struct TrainingRun {
+  mx::Device device = mx::Device::cpu;
+  ImportedGpt2 model;
   Gpt2ModelSpec spec;
-  spec.architecture = imported.architecture;
-  if (training.mixer == MixerChoice::SoftmaxAttention) {
-    spec.mixer = Gpt2MixerKind::SoftmaxAttention;
-    return spec;
-  }
-  spec.mixer = Gpt2MixerKind::Spectre;
-  spec.spectre_layer = *experiment.spectre_layer;
-  return spec;
-}
+  OptimizerMoments moments;
+  int completed_steps = 0;
+  int bad_epochs = 0;
+  double best_validation_loss = std::numeric_limits<double>::infinity();
+};
 
-ImportedGpt2 load_training_model(const ExperimentConfig& experiment, const TrainingRunConfig& training,
-                                 mx::StreamOrDevice stream) {
-  const int head_count = require_gpt2_source(experiment).head_count;
-  const NamedParameters hugging_face = load_named_parameters(require_gpt2_source(experiment).weights_path);
-  if (training.mixer == MixerChoice::Spectre) {
-    return transplant_spectre_mixers(hugging_face, head_count, *experiment.spectre_layer,
-                                     training.chunk0_initialization, stream);
-  }
-  return import_hugging_face_gpt2(hugging_face, head_count, stream);
-}
-
-TrainingCheckpoint checkpoint_from(const NamedParameters& parameters, const OptimizerMoments& moments,
-                                   int completed_steps, int epoch_step_count, int bad_epochs,
-                                   double best_validation_loss, const std::string& run_name) {
+TrainingCheckpoint checkpoint_from(const TrainingRun& run, int epoch_step_count, const std::string& run_name) {
   TrainingCheckpoint checkpoint;
-  checkpoint.parameters = parameters;
-  checkpoint.moments = moments;
-  checkpoint.completed_steps = completed_steps;
-  checkpoint.epoch = epoch_step_count == 0 ? 0 : completed_steps / epoch_step_count;
-  checkpoint.bad_epochs = bad_epochs;
-  checkpoint.best_validation_loss = best_validation_loss;
+  checkpoint.parameters = run.model.parameters;
+  checkpoint.moments = run.moments;
+  checkpoint.completed_steps = run.completed_steps;
+  checkpoint.epoch = epoch_step_count == 0 ? 0 : run.completed_steps / epoch_step_count;
+  checkpoint.bad_epochs = run.bad_epochs;
+  checkpoint.best_validation_loss = run.best_validation_loss;
   checkpoint.run_name = run_name;
   return checkpoint;
 }
@@ -240,53 +225,104 @@ void save_latest(const TrainingRunConfig& training, const TrainingCheckpoint& ch
   save_training_checkpoint(latest_checkpoint_path(training.checkpoint_directory, training.run_name), checkpoint);
 }
 
-bool validation_should_stop(const Gpt2ModelSpec& spec, NamedParameters& parameters, const mx::array& validation_blocks,
-                            const TrainingRunConfig& training, int completed_steps, int epoch_step_count,
-                            int& bad_epochs, double& best_validation_loss, const OptimizerMoments& moments,
-                            std::ostream& output, mx::Device device) {
+bool validation_should_stop(TrainingRun& run, const mx::array& validation_blocks, const TrainingRunConfig& training,
+                            int epoch_step_count, std::ostream& output) {
   const PerplexityMeasurement measurement =
-      measure_perplexity(spec, parameters, validation_blocks, training.micro_batch, output, device);
-  output << "epoch " << (completed_steps / epoch_step_count) << " val loss "
-         << measurement.mean_negative_log_likelihood << " (ppl " << measurement.perplexity << ")\n"
-         << std::flush;
-  if (measurement.mean_negative_log_likelihood < best_validation_loss) {
-    best_validation_loss = measurement.mean_negative_log_likelihood;
-    bad_epochs = 0;
+      measure_perplexity(run.spec, run.model.parameters, validation_blocks, training.micro_batch, output, run.device);
+  std::ostringstream validation_line;
+  // The epoch just trained, numbered from 0 like the step lines. completed_steps
+  // has already moved past it, so a plain division would label it one higher.
+  const int validated_epoch = (run.completed_steps - 1) / epoch_step_count;
+  validation_line << "epoch " << validated_epoch << " val loss "
+                  << measurement.mean_negative_log_likelihood << " (ppl " << measurement.perplexity << ")";
+  write_progress_line(output, validation_line.str());
+  if (measurement.mean_negative_log_likelihood < run.best_validation_loss) {
+    run.best_validation_loss = measurement.mean_negative_log_likelihood;
+    run.bad_epochs = 0;
     save_training_checkpoint(best_checkpoint_path(training.checkpoint_directory, training.run_name),
-                             checkpoint_from(parameters, moments, completed_steps, epoch_step_count, bad_epochs,
-                                             best_validation_loss, training.run_name));
-    output << "saved best\n" << std::flush;
+                             checkpoint_from(run, epoch_step_count, training.run_name));
+    write_progress_line(output, "saved best");
     return false;
   }
-  ++bad_epochs;
-  return bad_epochs >= training.early_stop_patience;
+  ++run.bad_epochs;
+  return run.bad_epochs >= training.early_stop_patience;
 }
 
-void restore_resume(const TrainingRunConfig& training, int head_count, NamedParameters& parameters,
-                    OptimizerMoments& moments, int& completed_steps, int& bad_epochs, double& best_validation_loss,
-                    std::ostream& output) {
+void restore_resume(const TrainingRunConfig& training, TrainingRun& run, std::ostream& output) {
   const std::filesystem::path latest = latest_checkpoint_path(training.checkpoint_directory, training.run_name);
   const std::filesystem::path best = best_checkpoint_path(training.checkpoint_directory, training.run_name);
-  const std::filesystem::path chosen =
+  const std::filesystem::path resume_checkpoint_path =
       std::filesystem::is_regular_file(latest) ? latest : std::filesystem::is_regular_file(best) ? best : "";
-  if (chosen.empty()) {
+  if (resume_checkpoint_path.empty()) {
     throw std::runtime_error("resume requested but no checkpoint was found for " + training.run_name);
   }
-  const TrainingCheckpoint checkpoint = load_training_checkpoint(chosen);
-  parameters = checkpoint.parameters;
-  moments = checkpoint.moments;
-  completed_steps = checkpoint.completed_steps;
-  bad_epochs = checkpoint.bad_epochs;
-  best_validation_loss = checkpoint.best_validation_loss;
-  if (completed_steps > 0) {
-    for (const std::string& parameter_name : trainable_parameter_names(parameters, training.cotraining)) {
-      if (!moments.by_name.contains(parameter_name)) {
+  const TrainingCheckpoint checkpoint = load_training_checkpoint(resume_checkpoint_path);
+  run.model.parameters = checkpoint.parameters;
+  run.moments = checkpoint.moments;
+  run.completed_steps = checkpoint.completed_steps;
+  run.bad_epochs = checkpoint.bad_epochs;
+  run.best_validation_loss = checkpoint.best_validation_loss;
+  if (run.completed_steps > 0) {
+    for (const std::string& parameter_name : trainable_parameter_names(run.model.parameters, training.cotraining)) {
+      if (!run.moments.by_name.contains(parameter_name)) {
         throw std::invalid_argument("resume checkpoint is missing the Adam moment for '" + parameter_name + "'");
       }
     }
   }
-  read_gpt2_architecture(parameters, head_count);
-  output << "resumed from " << chosen.filename().string() << " at step " << completed_steps << "\n";
+  write_progress_line(output, "resumed from " + resume_checkpoint_path.filename().string() + " at step " +
+                                  std::to_string(run.completed_steps));
+}
+
+TrainingRun prepare_training_run(const ExperimentConfig& experiment, const TrainingRunConfig& training,
+                                 std::ostream& output) {
+  TrainingRun run;
+  run.device = device_of(experiment);
+  run.model = load_gpt2_for_mixer(experiment, training.mixer, training.chunk0_initialization, run.device);
+  if (training.resume) {
+    restore_resume(training, run, output);
+    // Re-reading the shapes also rejects a checkpoint whose tensors do not form a GPT-2.
+    run.model.architecture = read_gpt2_architecture(run.model.parameters, run.model.architecture.head_count);
+  }
+  run.spec = gpt2_spec_for_mixer(run.model.architecture, experiment, training.mixer);
+  return run;
+}
+
+// Empty while training may continue; otherwise why it must stop before the next step.
+std::string stop_reason_before_step(const TrainingRunConfig& training,
+                                    std::chrono::steady_clock::time_point training_started) {
+  if (stop_after_this_step.load()) {
+    return "signal";
+  }
+  if (seconds_since(training_started) > training.wall_clock_budget_seconds) {
+    return "time budget";
+  }
+  return "";
+}
+
+void log_step(int completed_steps, int epoch, float mean_loss, float learning_rate, std::ostream& output) {
+  std::ostringstream step_line;
+  step_line << "step " << completed_steps << " epoch " << epoch << " loss " << mean_loss << " lr " << std::scientific
+            << std::setprecision(2) << learning_rate;
+  write_progress_line(output, step_line.str());
+}
+
+// After an optimizer step: log, validate at an epoch end, then save the latest
+// checkpoint. Saving after validation means a resume from this step carries the
+// epoch's validation result and early-stop count instead of skipping them.
+// Returns true when early stopping triggers.
+bool finish_step(TrainingRun& run, const mx::array& validation_blocks, const TrainingRunConfig& training,
+                 int epoch_step_count, float mean_loss, float learning_rate, std::ostream& output) {
+  const int epoch = (run.completed_steps - 1) / epoch_step_count;
+  if (run.completed_steps % training.log_every_steps == 0) {
+    log_step(run.completed_steps, epoch, mean_loss, learning_rate, output);
+  }
+  const bool epoch_finished = run.completed_steps % epoch_step_count == 0;
+  const bool should_stop =
+      epoch_finished && validation_should_stop(run, validation_blocks, training, epoch_step_count, output);
+  if (run.completed_steps % training.save_every_steps == 0) {
+    save_latest(training, checkpoint_from(run, epoch_step_count, training.run_name));
+  }
+  return should_stop;
 }
 
 OptimizerStepRequest step_request(const Gpt2ModelSpec& spec, const TrainingRunConfig& training, int completed_steps,
@@ -352,80 +388,50 @@ OptimizerStepOutcome one_optimizer_step(NamedParameters& parameters, OptimizerMo
 }
 
 TrainingReport run_training(const ExperimentConfig& experiment, std::ostream& output) {
-  const mx::Device device = device_of(experiment);
-  mx::set_default_device(device);
+  apply_compute_config(experiment);
   const TrainingRunConfig& training = require_training_run(experiment);
   mx::random::seed(static_cast<std::uint64_t>(training.seed));
   const TokenBlocks blocks = load_token_blocks(require_token_data(experiment).tokens_path);
-  ImportedGpt2 imported = load_training_model(experiment, training, device);
-  OptimizerMoments moments;
-  int completed_steps = 0;
-  int bad_epochs = 0;
-  double best_validation_loss = std::numeric_limits<double>::infinity();
-  if (training.resume) {
-    restore_resume(training, imported.architecture.head_count, imported.parameters, moments, completed_steps, bad_epochs,
-                   best_validation_loss, output);
-    imported.architecture = read_gpt2_architecture(imported.parameters, imported.architecture.head_count);
-  }
-  const Gpt2ModelSpec spec = training_spec(imported, experiment, training);
+  TrainingRun run = prepare_training_run(experiment, training, output);
   const int epoch_step_count = steps_in_one_epoch(blocks.train.shape(0), training.micro_batch, training.accumulation_steps);
   const int total_steps = epoch_step_count * training.max_epochs;
-  output << "train blocks " << blocks.train.shape(0) << " validation blocks " << blocks.validation.shape(0)
-         << " steps/epoch " << epoch_step_count << "\n"
-         << std::flush;
+  write_progress_line(output, "train blocks " + std::to_string(blocks.train.shape(0)) + " validation blocks " +
+                                  std::to_string(blocks.validation.shape(0)) + " steps/epoch " +
+                                  std::to_string(epoch_step_count));
   ProgressReporter reporter("train", output, true);
   [[maybe_unused]] const TrainingStopSignals stop_signals;
   const auto training_started = std::chrono::steady_clock::now();
   std::string stop_reason = "completed";
-  while (completed_steps < total_steps) {
-    if (stop_after_this_step.load()) {
-      stop_reason = "signal";
+  while (run.completed_steps < total_steps) {
+    stop_reason = stop_reason_before_step(training, training_started);
+    if (!stop_reason.empty()) {
       break;
     }
-    if (seconds_since(training_started) > training.wall_clock_budget_seconds) {
-      stop_reason = "time budget";
-      break;
-    }
-    const int epoch = completed_steps / epoch_step_count;
-    const OptimizerStepRequest request = step_request(spec, training, completed_steps, total_steps);
+    stop_reason = "completed";
+    const int epoch = run.completed_steps / epoch_step_count;
+    const OptimizerStepRequest request = step_request(run.spec, training, run.completed_steps, total_steps);
     const OptimizerStepOutcome outcome = one_optimizer_step(
-        imported.parameters, moments, batches_for_step(blocks.train, completed_steps, epoch_step_count, training, device),
-        request, StepProgress{&reporter, completed_steps, total_steps, epoch}, device);
-    ++completed_steps;
-    const double fraction = static_cast<double>(completed_steps) / static_cast<double>(total_steps);
-    reporter.update(fraction, training_step_detail(completed_steps, total_steps, epoch, outcome.mean_loss));
-    const TrainingCheckpoint checkpoint = checkpoint_from(imported.parameters, moments, completed_steps, epoch_step_count,
-                                                          bad_epochs, best_validation_loss, training.run_name);
-    if (completed_steps % training.save_every_steps == 0) {
-      save_latest(training, checkpoint);
-    }
-    if (completed_steps % training.log_every_steps == 0) {
-      const std::ios::fmtflags previous_flags = output.flags();
-      const std::streamsize previous_precision = output.precision();
-      output << "step " << completed_steps << " epoch " << epoch << " loss " << outcome.mean_loss << " lr "
-             << std::scientific << std::setprecision(2) << request.learning_rate << "\n"
-             << std::flush;
-      output.flags(previous_flags);
-      output.precision(previous_precision);
-    }
-    const bool epoch_finished = completed_steps % epoch_step_count == 0;
-    if (epoch_finished && validation_should_stop(spec, imported.parameters, blocks.validation, training, completed_steps,
-                                                 epoch_step_count, bad_epochs, best_validation_loss, moments, output,
-                                                 device)) {
+        run.model.parameters, run.moments,
+        batches_for_step(blocks.train, run.completed_steps, epoch_step_count, training, run.device), request,
+        StepProgress{&reporter, run.completed_steps, total_steps, epoch}, run.device);
+    ++run.completed_steps;
+    reporter.update(static_cast<double>(run.completed_steps) / static_cast<double>(total_steps),
+                    training_step_detail(run.completed_steps, total_steps, epoch, outcome.mean_loss));
+    if (finish_step(run, blocks.validation, training, epoch_step_count, outcome.mean_loss, request.learning_rate,
+                    output)) {
       stop_reason = "early stop";
       break;
     }
   }
-  if (stop_reason == "time budget" && completed_steps % epoch_step_count != 0) {
-    validation_should_stop(spec, imported.parameters, blocks.validation, training, completed_steps, epoch_step_count,
-                           bad_epochs, best_validation_loss, moments, output, device);
+  if (stop_reason == "time budget" && run.completed_steps % epoch_step_count != 0) {
+    validation_should_stop(run, blocks.validation, training, epoch_step_count, output);
   }
-  save_latest(training, checkpoint_from(imported.parameters, moments, completed_steps, epoch_step_count, bad_epochs,
-                                        best_validation_loss, training.run_name));
-  output << "TRAIN done: " << stop_reason << ", steps " << completed_steps << ", best val loss " << best_validation_loss
-         << "\n"
-         << std::flush;
-  return TrainingReport{completed_steps, best_validation_loss, stop_reason};
+  save_latest(training, checkpoint_from(run, epoch_step_count, training.run_name));
+  std::ostringstream done_line;
+  done_line << "TRAIN done: " << stop_reason << ", steps " << run.completed_steps << ", best val loss "
+            << run.best_validation_loss;
+  write_progress_line(output, done_line.str());
+  return TrainingReport{run.completed_steps, run.best_validation_loss, stop_reason};
 }
 
 }  // namespace spectre

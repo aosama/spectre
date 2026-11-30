@@ -86,14 +86,15 @@ add_library(spectre_core STATIC
   src/model/gpt2_weights.cpp
   src/model/gpt2_model.cpp
   src/model/transplant.cpp
-  src/train/progress_reporter.cpp
+  src/model/model_assembly.cpp
+  src/reporting/progress_reporter.cpp
   src/train/lr_schedule.cpp
   src/train/adamw.cpp
   src/train/gradient_clipping.cpp
   src/train/checkpoint.cpp
   src/train/trainer.cpp
   src/eval/perplexity.cpp
-  src/apps/command_line.cpp)
+  src/cli/command_line.cpp)
 target_include_directories(spectre_core PUBLIC include)
 # MLX is linked now, before any tensor code exists, so a broken toolchain
 # surfaces in T0.1 rather than in the first numerical ticket.
@@ -153,7 +154,8 @@ spectre_add_test_suite(spectre_unit_tests unit
 spectre_add_test_suite(spectre_component_tests component
   tests/component/test_spectre_layer_parity.cpp
   tests/component/test_spectre_layer_gradients.cpp
-  tests/component/test_gpt2_fixtures.cpp)
+  tests/component/test_gpt2_fixtures.cpp
+  tests/component/test_trainer.cpp)
 
 add_executable(spectre_train apps/spectre_train.cpp)
 target_link_libraries(spectre_train PRIVATE spectre_core spectre_warnings)

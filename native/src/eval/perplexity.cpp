@@ -2,14 +2,14 @@
 
 #include <algorithm>
 #include <cmath>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
 #include "spectre/checkpoint.hpp"
-#include "spectre/parameter_io.hpp"
+#include "spectre/model_assembly.hpp"
 #include "spectre/progress_reporter.hpp"
-#include "spectre/transplant.hpp"
 
 namespace mx = mlx::core;
 
@@ -33,12 +33,12 @@ const mx::array& blocks_for_split(const TokenBlocks& blocks, const std::string& 
 double host_sum_of_floats(const mx::array& values) {
   mx::array contiguous_values = mx::contiguous(values);
   mx::eval(contiguous_values);
-  const float* first_value = contiguous_values.data<float>();
-  double sum = 0.0;
+  const float* host_values = contiguous_values.data<float>();
+  double sum_of_values = 0.0;
   for (std::size_t value_index = 0; value_index < contiguous_values.size(); ++value_index) {
-    sum += static_cast<double>(first_value[value_index]);
+    sum_of_values += static_cast<double>(host_values[value_index]);
   }
-  return sum;
+  return sum_of_values;
 }
 
 double next_token_negative_log_likelihood(const Gpt2ModelSpec& spec, const NamedParameters& parameters,
@@ -54,35 +54,14 @@ double next_token_negative_log_likelihood(const Gpt2ModelSpec& spec, const Named
 
 ImportedGpt2 load_evaluation_model(const ExperimentConfig& experiment, const EvaluationConfig& evaluation,
                                    mx::StreamOrDevice stream) {
-  const int head_count = require_gpt2_source(experiment).head_count;
-  if (!evaluation.checkpoint_path.empty()) {
-    TrainingCheckpoint checkpoint = load_training_checkpoint(evaluation.checkpoint_path);
-    ImportedGpt2 loaded;
-    loaded.parameters = std::move(checkpoint.parameters);
-    loaded.architecture = read_gpt2_architecture(loaded.parameters, head_count);
-    return loaded;
+  if (evaluation.checkpoint_path.empty()) {
+    return load_gpt2_for_mixer(experiment, evaluation.mixer, /*chunk0_initialization=*/false, stream);
   }
-  const NamedParameters hugging_face = load_named_parameters(require_gpt2_source(experiment).weights_path);
-  if (evaluation.mixer == MixerChoice::Spectre) {
-    if (!experiment.spectre_layer) {
-      throw std::invalid_argument("a spectre eval requires a spectre_layer section");
-    }
-    return transplant_spectre_mixers(hugging_face, head_count, *experiment.spectre_layer, false, stream);
-  }
-  return import_hugging_face_gpt2(hugging_face, head_count, stream);
-}
-
-Gpt2ModelSpec spec_for_evaluation(const ImportedGpt2& imported, const ExperimentConfig& experiment,
-                                  const EvaluationConfig& evaluation) {
-  Gpt2ModelSpec spec;
-  spec.architecture = imported.architecture;
-  if (evaluation.mixer == MixerChoice::SoftmaxAttention) {
-    spec.mixer = Gpt2MixerKind::SoftmaxAttention;
-    return spec;
-  }
-  spec.mixer = Gpt2MixerKind::Spectre;
-  spec.spectre_layer = *experiment.spectre_layer;
-  return spec;
+  TrainingCheckpoint checkpoint = load_training_checkpoint(evaluation.checkpoint_path);
+  ImportedGpt2 loaded;
+  loaded.parameters = std::move(checkpoint.parameters);
+  loaded.architecture = read_gpt2_architecture(loaded.parameters, require_gpt2_source(experiment).head_count);
+  return loaded;
 }
 
 }  // namespace
@@ -125,16 +104,18 @@ PerplexityMeasurement measure_perplexity(const Gpt2ModelSpec& spec, const NamedP
 }
 
 PerplexityMeasurement run_evaluation(const ExperimentConfig& experiment, std::ostream& output) {
+  apply_compute_config(experiment);
   const mx::Device device = device_of(experiment);
-  mx::set_default_device(device);
   const EvaluationConfig& evaluation = require_evaluation(experiment);
   const TokenBlocks blocks = load_token_blocks(require_token_data(experiment).tokens_path);
   const ImportedGpt2 imported = load_evaluation_model(experiment, evaluation, device);
-  const Gpt2ModelSpec spec = spec_for_evaluation(imported, experiment, evaluation);
+  const Gpt2ModelSpec spec = gpt2_spec_for_mixer(imported.architecture, experiment, evaluation.mixer);
   const PerplexityMeasurement measurement = measure_perplexity(
       spec, imported.parameters, blocks_for_split(blocks, evaluation.split), evaluation.micro_batch, output, device);
-  output << evaluation.split << " mean nll " << measurement.mean_negative_log_likelihood << " perplexity "
-         << measurement.perplexity << " tokens " << measurement.predicted_token_count << "\n";
+  std::ostringstream summary_line;
+  summary_line << evaluation.split << " mean nll " << measurement.mean_negative_log_likelihood << " perplexity "
+               << measurement.perplexity << " tokens " << measurement.predicted_token_count;
+  write_progress_line(output, summary_line.str());
   return measurement;
 }
 

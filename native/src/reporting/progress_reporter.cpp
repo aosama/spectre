@@ -35,7 +35,17 @@ std::string format_eta(double fraction_complete, double elapsed_seconds) {
   return "ETA " + std::to_string(eta_minutes) + "m" + (eta_seconds < 10 ? "0" : "") + std::to_string(eta_seconds) + "s";
 }
 
+std::mutex& progress_output_mutex() {
+  static std::mutex output_mutex;
+  return output_mutex;
+}
+
 }  // namespace
+
+void write_progress_line(std::ostream& output, const std::string& line) {
+  const std::lock_guard<std::mutex> output_lock(progress_output_mutex());
+  output << line << '\n' << std::flush;
+}
 
 struct ProgressReporter::State {
   std::string job_name;
@@ -57,8 +67,8 @@ struct ProgressReporter::State {
     std::ostringstream line;
     line << "[heartbeat] " << job_name << " " << std::fixed << std::setprecision(1) << (100.0 * fraction_complete)
          << "% " << detail << " elapsed " << static_cast<int>(elapsed) << "s "
-         << format_eta(fraction_complete, elapsed) << "\n";
-    *output << line.str() << std::flush;
+         << format_eta(fraction_complete, elapsed);
+    write_progress_line(*output, line.str());
     last_print_at = now_seconds;
   }
 

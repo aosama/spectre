@@ -1,0 +1,792 @@
+train blocks 2347 validation blocks 242 steps/epoch 73
+[heartbeat] train 0.0% micro 1/4 step 0/584 epoch 0 elapsed 0s ETA unknown
+[heartbeat] train 0.0% micro 4/4 step 0/584 epoch 0 elapsed 5s ETA unknown
+[heartbeat] train 0.2% micro 4/4 step 1/584 epoch 0 elapsed 10s ETA 97m15s
+[heartbeat] train 0.3% micro 4/4 step 2/584 epoch 0 elapsed 15s ETA 72m49s
+[heartbeat] train 0.5% micro 4/4 step 3/584 epoch 0 elapsed 20s ETA 64m37s
+[heartbeat] train 0.9% micro 1/4 step 5/584 epoch 0 elapsed 25s ETA 48m17s
+[heartbeat] train 1.0% micro 1/4 step 6/584 epoch 0 elapsed 30s ETA 48m12s
+[heartbeat] train 1.2% micro 1/4 step 7/584 epoch 0 elapsed 35s ETA 48m07s
+[heartbeat] train 1.4% micro 1/4 step 8/584 epoch 0 elapsed 40s ETA 48m02s
+[heartbeat] train 1.5% micro 1/4 step 9/584 epoch 0 elapsed 45s ETA 47m57s
+[heartbeat] train 1.7% micro 1/4 step 10/584 epoch 0 elapsed 50s ETA 47m52s
+[heartbeat] train 1.9% micro 1/4 step 11/584 epoch 0 elapsed 55s ETA 47m47s
+[heartbeat] train 2.1% micro 1/4 step 12/584 epoch 0 elapsed 60s ETA 47m42s
+[heartbeat] train 2.2% micro 1/4 step 13/584 epoch 0 elapsed 65s ETA 47m37s
+[heartbeat] train 2.4% micro 1/4 step 14/584 epoch 0 elapsed 70s ETA 47m32s
+[heartbeat] train 2.6% micro 1/4 step 15/584 epoch 0 elapsed 75s ETA 47m27s
+[heartbeat] train 2.7% micro 1/4 step 16/584 epoch 0 elapsed 80s ETA 47m22s
+[heartbeat] train 2.9% micro 1/4 step 17/584 epoch 0 elapsed 85s ETA 47m17s
+[heartbeat] train 3.1% micro 1/4 step 18/584 epoch 0 elapsed 90s ETA 47m12s
+[heartbeat] train 3.3% micro 1/4 step 19/584 epoch 0 elapsed 95s ETA 47m07s
+[heartbeat] train 3.4% micro 1/4 step 20/584 epoch 0 elapsed 100s ETA 47m02s
+[heartbeat] train 3.6% micro 1/4 step 21/584 epoch 0 elapsed 105s ETA 46m57s
+[heartbeat] train 3.8% micro 1/4 step 22/584 epoch 0 elapsed 110s ETA 46m52s
+[heartbeat] train 3.9% micro 1/4 step 23/584 epoch 0 elapsed 115s ETA 46m47s
+[heartbeat] train 4.1% micro 1/4 step 24/584 epoch 0 elapsed 120s ETA 46m42s
+[heartbeat] train 4.3% step 25/584 epoch 0 loss 7.3516 elapsed 125s ETA 46m37s
+step 25 epoch 0 loss 7.35156 lr 7.50e-05
+[heartbeat] train 4.3% micro 4/4 step 25/584 epoch 0 elapsed 130s ETA 48m29s
+[heartbeat] train 4.5% micro 4/4 step 26/584 epoch 0 elapsed 135s ETA 48m20s
+[heartbeat] train 4.6% micro 4/4 step 27/584 epoch 0 elapsed 140s ETA 48m10s
+[heartbeat] train 5.0% micro 1/4 step 29/584 epoch 0 elapsed 145s ETA 46m17s
+[heartbeat] train 5.1% micro 1/4 step 30/584 epoch 0 elapsed 150s ETA 46m12s
+[heartbeat] train 5.3% micro 1/4 step 31/584 epoch 0 elapsed 155s ETA 46m07s
+[heartbeat] train 5.5% micro 1/4 step 32/584 epoch 0 elapsed 160s ETA 46m02s
+[heartbeat] train 5.7% micro 1/4 step 33/584 epoch 0 elapsed 165s ETA 45m57s
+[heartbeat] train 5.8% micro 1/4 step 34/584 epoch 0 elapsed 170s ETA 45m52s
+[heartbeat] train 6.0% micro 1/4 step 35/584 epoch 0 elapsed 175s ETA 45m47s
+[heartbeat] train 6.2% micro 1/4 step 36/584 epoch 0 elapsed 180s ETA 45m42s
+[heartbeat] train 6.3% micro 1/4 step 37/584 epoch 0 elapsed 185s ETA 45m37s
+[heartbeat] train 6.5% micro 1/4 step 38/584 epoch 0 elapsed 190s ETA 45m32s
+[heartbeat] train 6.7% micro 1/4 step 39/584 epoch 0 elapsed 195s ETA 45m27s
+[heartbeat] train 6.8% micro 1/4 step 40/584 epoch 0 elapsed 200s ETA 45m22s
+[heartbeat] train 6.8% micro 4/4 step 40/584 epoch 0 elapsed 205s ETA 46m30s
+[heartbeat] train 7.0% micro 4/4 step 41/584 epoch 0 elapsed 210s ETA 46m23s
+[heartbeat] train 7.2% micro 4/4 step 42/584 epoch 0 elapsed 215s ETA 46m17s
+[heartbeat] train 7.4% micro 4/4 step 43/584 epoch 0 elapsed 220s ETA 46m10s
+[heartbeat] train 7.5% micro 4/4 step 44/584 epoch 0 elapsed 225s ETA 46m04s
+[heartbeat] train 7.7% micro 4/4 step 45/584 epoch 0 elapsed 230s ETA 45m57s
+[heartbeat] train 7.9% micro 4/4 step 46/584 epoch 0 elapsed 235s ETA 45m51s
+[heartbeat] train 8.0% micro 3/4 step 47/584 epoch 0 elapsed 240s ETA 45m44s
+[heartbeat] train 8.2% micro 3/4 step 48/584 epoch 0 elapsed 245s ETA 45m38s
+[heartbeat] train 8.4% micro 3/4 step 49/584 epoch 0 elapsed 250s ETA 45m32s
+step 50 epoch 0 loss 6.16023 lr 1.50e-04
+[heartbeat] train 8.6% micro 2/4 step 50/584 epoch 0 elapsed 255s ETA 45m26s
+[heartbeat] train 8.7% micro 2/4 step 51/584 epoch 0 elapsed 260s ETA 45m20s
+[heartbeat] train 8.9% micro 2/4 step 52/584 epoch 0 elapsed 265s ETA 45m14s
+[heartbeat] train 9.1% micro 1/4 step 53/584 epoch 0 elapsed 270s ETA 45m08s
+[heartbeat] train 9.1% micro 4/4 step 53/584 epoch 0 elapsed 275s ETA 45m58s
+[heartbeat] train 9.2% micro 3/4 step 54/584 epoch 0 elapsed 280s ETA 45m51s
+[heartbeat] train 9.4% micro 3/4 step 55/584 epoch 0 elapsed 285s ETA 45m44s
+[heartbeat] train 9.6% micro 2/4 step 56/584 epoch 0 elapsed 290s ETA 45m37s
+[heartbeat] train 9.8% micro 1/4 step 57/584 epoch 0 elapsed 295s ETA 45m30s
+[heartbeat] train 9.8% micro 4/4 step 57/584 epoch 0 elapsed 300s ETA 46m16s
+[heartbeat] train 9.9% micro 4/4 step 58/584 epoch 0 elapsed 305s ETA 46m09s
+[heartbeat] train 10.1% micro 3/4 step 59/584 epoch 0 elapsed 310s ETA 46m01s
+[heartbeat] train 10.3% micro 2/4 step 60/584 epoch 0 elapsed 315s ETA 45m54s
+[heartbeat] train 10.4% micro 2/4 step 61/584 epoch 0 elapsed 320s ETA 45m46s
+[heartbeat] train 10.6% micro 1/4 step 62/584 epoch 0 elapsed 325s ETA 45m39s
+[heartbeat] train 10.6% micro 4/4 step 62/584 epoch 0 elapsed 330s ETA 46m21s
+[heartbeat] train 10.8% micro 4/4 step 63/584 epoch 0 elapsed 335s ETA 46m13s
+[heartbeat] train 11.0% micro 3/4 step 64/584 epoch 0 elapsed 340s ETA 46m05s
+[heartbeat] train 11.1% micro 3/4 step 65/584 epoch 0 elapsed 345s ETA 45m58s
+[heartbeat] train 11.3% micro 2/4 step 66/584 epoch 0 elapsed 350s ETA 45m50s
+[heartbeat] train 11.5% micro 1/4 step 67/584 epoch 0 elapsed 355s ETA 45m42s
+[heartbeat] train 11.6% micro 1/4 step 68/584 epoch 0 elapsed 360s ETA 45m35s
+[heartbeat] train 11.6% micro 4/4 step 68/584 epoch 0 elapsed 365s ETA 46m13s
+[heartbeat] train 11.8% micro 4/4 step 69/584 epoch 0 elapsed 370s ETA 46m05s
+[heartbeat] train 12.0% micro 3/4 step 70/584 epoch 0 elapsed 375s ETA 45m57s
+[heartbeat] train 12.2% micro 2/4 step 71/584 epoch 0 elapsed 380s ETA 45m49s
+[heartbeat] train 12.3% micro 2/4 step 72/584 epoch 0 elapsed 385s ETA 45m41s
+[heartbeat] eval 3.3% blocks 8/242 elapsed 0s ETA 0m00s
+[heartbeat] train 12.5% step 73/584 epoch 0 loss 5.3702 elapsed 390s ETA 45m33s
+[heartbeat] eval 33.1% blocks 80/242 elapsed 5s ETA 0m10s
+[heartbeat] train 12.5% step 73/584 epoch 0 loss 5.3702 elapsed 395s ETA 46m08s
+[heartbeat] train 12.5% step 73/584 epoch 0 loss 5.3702 elapsed 400s ETA 46m43s
+[heartbeat] eval 62.8% blocks 152/242 elapsed 10s ETA 0m06s
+[heartbeat] train 12.5% step 73/584 epoch 0 loss 5.3702 elapsed 405s ETA 47m18s
+[heartbeat] eval 92.6% blocks 224/242 elapsed 15s ETA 0m01s
+[heartbeat] eval 100.0% blocks 242/242 elapsed 17s ETA 0m00s
+epoch 1 val loss 5.28443 (ppl 197.241)
+saved best
+[heartbeat] train 12.5% micro 3/4 step 73/584 epoch 1 elapsed 410s ETA 47m53s
+[heartbeat] train 12.7% micro 2/4 step 74/584 epoch 1 elapsed 415s ETA 47m43s
+step 75 epoch 1 loss 5.30937 lr 2.25e-04
+[heartbeat] train 12.8% micro 1/4 step 75/584 epoch 1 elapsed 420s ETA 47m34s
+[heartbeat] train 13.0% micro 1/4 step 76/584 epoch 1 elapsed 425s ETA 47m24s
+[heartbeat] train 13.0% micro 4/4 step 76/584 epoch 1 elapsed 430s ETA 47m57s
+[heartbeat] train 13.2% micro 4/4 step 77/584 epoch 1 elapsed 435s ETA 47m48s
+[heartbeat] train 13.4% micro 3/4 step 78/584 epoch 1 elapsed 440s ETA 47m38s
+[heartbeat] train 13.5% micro 3/4 step 79/584 epoch 1 elapsed 445s ETA 47m28s
+[heartbeat] train 13.7% micro 2/4 step 80/584 epoch 1 elapsed 450s ETA 47m18s
+[heartbeat] train 13.9% micro 2/4 step 81/584 epoch 1 elapsed 455s ETA 47m09s
+[heartbeat] train 14.0% micro 1/4 step 82/584 epoch 1 elapsed 460s ETA 46m59s
+[heartbeat] train 14.2% micro 1/4 step 83/584 epoch 1 elapsed 465s ETA 46m50s
+[heartbeat] train 14.2% micro 4/4 step 83/584 epoch 1 elapsed 470s ETA 47m20s
+[heartbeat] train 14.4% micro 4/4 step 84/584 epoch 1 elapsed 475s ETA 47m11s
+[heartbeat] train 14.6% micro 3/4 step 85/584 epoch 1 elapsed 480s ETA 47m01s
+[heartbeat] train 14.7% micro 3/4 step 86/584 epoch 1 elapsed 485s ETA 46m52s
+[heartbeat] train 14.9% micro 2/4 step 87/584 epoch 1 elapsed 490s ETA 46m43s
+[heartbeat] train 15.1% micro 2/4 step 88/584 epoch 1 elapsed 495s ETA 46m33s
+[heartbeat] train 15.2% micro 1/4 step 89/584 epoch 1 elapsed 500s ETA 46m24s
+[heartbeat] train 15.4% micro 1/4 step 90/584 epoch 1 elapsed 505s ETA 46m15s
+[heartbeat] train 15.4% micro 4/4 step 90/584 epoch 1 elapsed 510s ETA 46m43s
+[heartbeat] train 15.6% micro 4/4 step 91/584 epoch 1 elapsed 515s ETA 46m34s
+[heartbeat] train 15.8% micro 3/4 step 92/584 epoch 1 elapsed 520s ETA 46m24s
+[heartbeat] train 15.9% micro 3/4 step 93/584 epoch 1 elapsed 525s ETA 46m15s
+[heartbeat] train 16.1% micro 2/4 step 94/584 epoch 1 elapsed 530s ETA 46m06s
+[heartbeat] train 16.3% micro 2/4 step 95/584 epoch 1 elapsed 535s ETA 45m57s
+[heartbeat] train 16.4% micro 1/4 step 96/584 epoch 1 elapsed 540s ETA 45m48s
+[heartbeat] train 16.4% micro 4/4 step 96/584 epoch 1 elapsed 545s ETA 46m14s
+[heartbeat] train 16.6% micro 4/4 step 97/584 epoch 1 elapsed 550s ETA 46m05s
+[heartbeat] train 16.8% micro 3/4 step 98/584 epoch 1 elapsed 555s ETA 45m56s
+[heartbeat] train 17.0% micro 3/4 step 99/584 epoch 1 elapsed 560s ETA 45m47s
+step 100 epoch 1 loss 4.67548 lr 3.00e-04
+[heartbeat] train 17.1% micro 2/4 step 100/584 epoch 1 elapsed 565s ETA 45m38s
+[heartbeat] train 17.3% micro 2/4 step 101/584 epoch 1 elapsed 570s ETA 45m29s
+[heartbeat] train 17.5% micro 1/4 step 102/584 epoch 1 elapsed 575s ETA 45m21s
+[heartbeat] train 17.6% micro 1/4 step 103/584 epoch 1 elapsed 580s ETA 45m12s
+[heartbeat] train 17.6% micro 4/4 step 103/584 epoch 1 elapsed 585s ETA 45m35s
+[heartbeat] train 17.8% micro 3/4 step 104/584 epoch 1 elapsed 590s ETA 45m27s
+[heartbeat] train 18.0% micro 3/4 step 105/584 epoch 1 elapsed 595s ETA 45m18s
+[heartbeat] train 18.2% micro 2/4 step 106/584 epoch 1 elapsed 600s ETA 45m09s
+[heartbeat] train 18.3% micro 2/4 step 107/584 epoch 1 elapsed 605s ETA 45m01s
+[heartbeat] train 18.5% micro 1/4 step 108/584 epoch 1 elapsed 610s ETA 44m52s
+[heartbeat] train 18.7% micro 1/4 step 109/584 epoch 1 elapsed 615s ETA 44m44s
+[heartbeat] train 18.7% micro 4/4 step 109/584 epoch 1 elapsed 620s ETA 45m05s
+[heartbeat] train 18.8% micro 3/4 step 110/584 epoch 1 elapsed 625s ETA 44m57s
+[heartbeat] train 19.0% micro 3/4 step 111/584 epoch 1 elapsed 630s ETA 44m48s
+[heartbeat] train 19.2% micro 2/4 step 112/584 epoch 1 elapsed 635s ETA 44m40s
+[heartbeat] train 19.3% micro 2/4 step 113/584 epoch 1 elapsed 640s ETA 44m31s
+[heartbeat] train 19.5% micro 1/4 step 114/584 epoch 1 elapsed 645s ETA 44m23s
+[heartbeat] train 19.7% micro 1/4 step 115/584 epoch 1 elapsed 650s ETA 44m14s
+[heartbeat] train 19.7% micro 4/4 step 115/584 epoch 1 elapsed 655s ETA 44m35s
+[heartbeat] train 19.9% micro 3/4 step 116/584 epoch 1 elapsed 661s ETA 44m26s
+[heartbeat] train 20.0% micro 3/4 step 117/584 epoch 1 elapsed 666s ETA 44m18s
+[heartbeat] train 20.2% micro 2/4 step 118/584 epoch 1 elapsed 671s ETA 44m09s
+[heartbeat] train 20.4% micro 2/4 step 119/584 epoch 1 elapsed 676s ETA 44m01s
+[heartbeat] train 20.5% micro 1/4 step 120/584 epoch 1 elapsed 681s ETA 43m53s
+[heartbeat] train 20.5% micro 4/4 step 120/584 epoch 1 elapsed 686s ETA 44m12s
+[heartbeat] train 20.7% micro 4/4 step 121/584 epoch 1 elapsed 691s ETA 44m04s
+[heartbeat] train 20.9% micro 3/4 step 122/584 epoch 1 elapsed 696s ETA 43m55s
+[heartbeat] train 21.1% micro 3/4 step 123/584 epoch 1 elapsed 701s ETA 43m47s
+[heartbeat] train 21.2% micro 2/4 step 124/584 epoch 1 elapsed 706s ETA 43m39s
+step 125 epoch 1 loss 4.37561 lr 2.98e-04
+[heartbeat] train 21.4% micro 1/4 step 125/584 epoch 1 elapsed 711s ETA 43m31s
+[heartbeat] train 21.6% micro 1/4 step 126/584 epoch 1 elapsed 716s ETA 43m23s
+[heartbeat] train 21.6% micro 4/4 step 126/584 epoch 1 elapsed 721s ETA 43m41s
+[heartbeat] train 21.7% micro 4/4 step 127/584 epoch 1 elapsed 726s ETA 43m32s
+[heartbeat] train 21.9% micro 3/4 step 128/584 epoch 1 elapsed 731s ETA 43m24s
+[heartbeat] train 22.1% micro 2/4 step 129/584 epoch 1 elapsed 736s ETA 43m16s
+[heartbeat] train 22.3% micro 2/4 step 130/584 epoch 1 elapsed 741s ETA 43m08s
+[heartbeat] train 22.4% micro 1/4 step 131/584 epoch 1 elapsed 746s ETA 43m00s
+[heartbeat] train 22.6% micro 1/4 step 132/584 epoch 1 elapsed 751s ETA 42m52s
+[heartbeat] train 22.6% micro 4/4 step 132/584 epoch 1 elapsed 756s ETA 43m09s
+[heartbeat] train 22.8% micro 3/4 step 133/584 epoch 1 elapsed 761s ETA 43m01s
+[heartbeat] train 22.9% micro 3/4 step 134/584 epoch 1 elapsed 766s ETA 42m53s
+[heartbeat] train 23.1% micro 2/4 step 135/584 epoch 1 elapsed 771s ETA 42m44s
+[heartbeat] train 23.3% micro 1/4 step 136/584 epoch 1 elapsed 776s ETA 42m36s
+[heartbeat] train 23.5% micro 1/4 step 137/584 epoch 1 elapsed 781s ETA 42m28s
+[heartbeat] train 23.5% micro 4/4 step 137/584 epoch 1 elapsed 786s ETA 42m45s
+[heartbeat] train 23.6% micro 3/4 step 138/584 epoch 1 elapsed 791s ETA 42m37s
+[heartbeat] train 23.8% micro 2/4 step 139/584 epoch 1 elapsed 796s ETA 42m29s
+[heartbeat] train 24.0% micro 2/4 step 140/584 epoch 1 elapsed 801s ETA 42m21s
+[heartbeat] train 24.1% micro 1/4 step 141/584 epoch 1 elapsed 806s ETA 42m13s
+[heartbeat] train 24.3% micro 1/4 step 142/584 epoch 1 elapsed 811s ETA 42m05s
+[heartbeat] train 24.3% micro 4/4 step 142/584 epoch 1 elapsed 816s ETA 42m20s
+[heartbeat] train 24.5% micro 4/4 step 143/584 epoch 1 elapsed 821s ETA 42m12s
+[heartbeat] train 24.7% micro 3/4 step 144/584 epoch 1 elapsed 826s ETA 42m04s
+[heartbeat] train 24.8% micro 2/4 step 145/584 epoch 1 elapsed 831s ETA 41m56s
+[heartbeat] eval 3.3% blocks 8/242 elapsed 0s ETA 0m00s
+[heartbeat] train 25.0% step 146/584 epoch 1 loss 4.2707 elapsed 836s ETA 41m49s
+[heartbeat] eval 33.1% blocks 80/242 elapsed 5s ETA 0m10s
+[heartbeat] train 25.0% step 146/584 epoch 1 loss 4.2707 elapsed 841s ETA 42m04s
+[heartbeat] eval 62.8% blocks 152/242 elapsed 10s ETA 0m06s
+[heartbeat] train 25.0% step 146/584 epoch 1 loss 4.2707 elapsed 846s ETA 42m19s
+[heartbeat] eval 92.6% blocks 224/242 elapsed 16s ETA 0m01s
+[heartbeat] train 25.0% step 146/584 epoch 1 loss 4.2707 elapsed 851s ETA 42m34s
+[heartbeat] eval 100.0% blocks 242/242 elapsed 17s ETA 0m00s
+epoch 2 val loss 4.16989 (ppl 64.7081)
+saved best
+[heartbeat] train 25.0% micro 3/4 step 146/584 epoch 2 elapsed 856s ETA 42m49s
+[heartbeat] train 25.2% micro 2/4 step 147/584 epoch 2 elapsed 861s ETA 42m40s
+[heartbeat] train 25.3% micro 2/4 step 148/584 epoch 2 elapsed 866s ETA 42m32s
+[heartbeat] train 25.5% micro 1/4 step 149/584 epoch 2 elapsed 871s ETA 42m24s
+step 150 epoch 2 loss 4.0823 lr 2.93e-04
+[heartbeat] train 25.7% micro 1/4 step 150/584 epoch 2 elapsed 876s ETA 42m15s
+[heartbeat] train 25.7% micro 4/4 step 150/584 epoch 2 elapsed 881s ETA 42m30s
+[heartbeat] train 25.9% micro 4/4 step 151/584 epoch 2 elapsed 886s ETA 42m21s
+[heartbeat] train 26.0% micro 3/4 step 152/584 epoch 2 elapsed 891s ETA 42m13s
+[heartbeat] train 26.2% micro 2/4 step 153/584 epoch 2 elapsed 896s ETA 42m05s
+[heartbeat] train 26.4% micro 2/4 step 154/584 epoch 2 elapsed 901s ETA 41m57s
+[heartbeat] train 26.5% micro 1/4 step 155/584 epoch 2 elapsed 906s ETA 41m48s
+[heartbeat] train 26.5% micro 4/4 step 155/584 epoch 2 elapsed 911s ETA 42m02s
+[heartbeat] train 26.7% micro 4/4 step 156/584 epoch 2 elapsed 916s ETA 41m54s
+[heartbeat] train 26.9% micro 3/4 step 157/584 epoch 2 elapsed 921s ETA 41m46s
+[heartbeat] train 27.1% micro 3/4 step 158/584 epoch 2 elapsed 926s ETA 41m38s
+[heartbeat] train 27.2% micro 2/4 step 159/584 epoch 2 elapsed 931s ETA 41m29s
+[heartbeat] train 27.4% micro 1/4 step 160/584 epoch 2 elapsed 936s ETA 41m21s
+[heartbeat] train 27.6% micro 1/4 step 161/584 epoch 2 elapsed 941s ETA 41m13s
+[heartbeat] train 27.6% micro 4/4 step 161/584 epoch 2 elapsed 946s ETA 41m26s
+[heartbeat] train 27.7% micro 4/4 step 162/584 epoch 2 elapsed 951s ETA 41m18s
+[heartbeat] train 27.9% micro 3/4 step 163/584 epoch 2 elapsed 956s ETA 41m10s
+[heartbeat] train 28.1% micro 2/4 step 164/584 epoch 2 elapsed 961s ETA 41m02s
+[heartbeat] train 28.3% micro 2/4 step 165/584 epoch 2 elapsed 966s ETA 40m54s
+[heartbeat] train 28.4% micro 1/4 step 166/584 epoch 2 elapsed 971s ETA 40m46s
+[heartbeat] train 28.6% micro 1/4 step 167/584 epoch 2 elapsed 976s ETA 40m38s
+[heartbeat] train 28.6% micro 4/4 step 167/584 epoch 2 elapsed 981s ETA 40m51s
+[heartbeat] train 28.8% micro 3/4 step 168/584 epoch 2 elapsed 986s ETA 40m43s
+[heartbeat] train 28.9% micro 3/4 step 169/584 epoch 2 elapsed 991s ETA 40m35s
+[heartbeat] train 29.1% micro 2/4 step 170/584 epoch 2 elapsed 996s ETA 40m27s
+[heartbeat] train 29.3% micro 2/4 step 171/584 epoch 2 elapsed 1001s ETA 40m19s
+[heartbeat] train 29.5% micro 1/4 step 172/584 epoch 2 elapsed 1006s ETA 40m11s
+[heartbeat] train 29.6% micro 1/4 step 173/584 epoch 2 elapsed 1011s ETA 40m03s
+[heartbeat] train 29.6% micro 4/4 step 173/584 epoch 2 elapsed 1016s ETA 40m15s
+[heartbeat] train 29.8% micro 3/4 step 174/584 epoch 2 elapsed 1021s ETA 40m07s
+step 175 epoch 2 loss 4.09626 lr 2.84e-04
+[heartbeat] train 30.0% micro 3/4 step 175/584 epoch 2 elapsed 1026s ETA 39m59s
+[heartbeat] train 30.1% micro 2/4 step 176/584 epoch 2 elapsed 1031s ETA 39m51s
+[heartbeat] train 30.3% micro 1/4 step 177/584 epoch 2 elapsed 1036s ETA 39m43s
+[heartbeat] train 30.5% micro 1/4 step 178/584 epoch 2 elapsed 1041s ETA 39m36s
+[heartbeat] train 30.5% micro 4/4 step 178/584 epoch 2 elapsed 1046s ETA 39m47s
+[heartbeat] train 30.7% micro 4/4 step 179/584 epoch 2 elapsed 1051s ETA 39m39s
+[heartbeat] train 30.8% micro 3/4 step 180/584 epoch 2 elapsed 1056s ETA 39m31s
+[heartbeat] train 31.0% micro 3/4 step 181/584 epoch 2 elapsed 1061s ETA 39m24s
+[heartbeat] train 31.2% micro 2/4 step 182/584 epoch 2 elapsed 1066s ETA 39m16s
+[heartbeat] train 31.3% micro 1/4 step 183/584 epoch 2 elapsed 1071s ETA 39m08s
+[heartbeat] train 31.5% micro 1/4 step 184/584 epoch 2 elapsed 1076s ETA 39m00s
+[heartbeat] train 31.5% micro 4/4 step 184/584 epoch 2 elapsed 1081s ETA 39m11s
+[heartbeat] train 31.7% micro 3/4 step 185/584 epoch 2 elapsed 1086s ETA 39m04s
+[heartbeat] train 31.8% micro 3/4 step 186/584 epoch 2 elapsed 1091s ETA 38m56s
+[heartbeat] train 32.0% micro 2/4 step 187/584 epoch 2 elapsed 1096s ETA 38m48s
+[heartbeat] train 32.2% micro 1/4 step 188/584 epoch 2 elapsed 1101s ETA 38m40s
+[heartbeat] train 32.2% micro 4/4 step 188/584 epoch 2 elapsed 1106s ETA 38m51s
+[heartbeat] train 32.4% micro 4/4 step 189/584 epoch 2 elapsed 1111s ETA 38m43s
+[heartbeat] train 32.5% micro 3/4 step 190/584 epoch 2 elapsed 1116s ETA 38m36s
+[heartbeat] train 32.7% micro 3/4 step 191/584 epoch 2 elapsed 1121s ETA 38m28s
+[heartbeat] train 32.9% micro 2/4 step 192/584 epoch 2 elapsed 1126s ETA 38m20s
+[heartbeat] train 33.0% micro 2/4 step 193/584 epoch 2 elapsed 1131s ETA 38m13s
+[heartbeat] train 33.2% micro 1/4 step 194/584 epoch 2 elapsed 1136s ETA 38m05s
+[heartbeat] train 33.2% micro 4/4 step 194/584 epoch 2 elapsed 1141s ETA 38m15s
+[heartbeat] train 33.4% micro 4/4 step 195/584 epoch 2 elapsed 1146s ETA 38m08s
+[heartbeat] train 33.6% micro 3/4 step 196/584 epoch 2 elapsed 1151s ETA 38m00s
+[heartbeat] train 33.7% micro 3/4 step 197/584 epoch 2 elapsed 1156s ETA 37m52s
+[heartbeat] train 33.9% micro 2/4 step 198/584 epoch 2 elapsed 1161s ETA 37m45s
+[heartbeat] train 34.1% micro 1/4 step 199/584 epoch 2 elapsed 1166s ETA 37m37s
+step 200 epoch 2 loss 4.00142 lr 2.72e-04
+[heartbeat] train 34.2% micro 1/4 step 200/584 epoch 2 elapsed 1171s ETA 37m30s
+[heartbeat] train 34.2% micro 4/4 step 200/584 epoch 2 elapsed 1177s ETA 37m39s
+[heartbeat] train 34.4% micro 4/4 step 201/584 epoch 2 elapsed 1182s ETA 37m32s
+[heartbeat] train 34.6% micro 3/4 step 202/584 epoch 2 elapsed 1187s ETA 37m24s
+[heartbeat] train 34.8% micro 2/4 step 203/584 epoch 2 elapsed 1192s ETA 37m17s
+[heartbeat] train 34.9% micro 2/4 step 204/584 epoch 2 elapsed 1197s ETA 37m09s
+[heartbeat] train 35.1% micro 1/4 step 205/584 epoch 2 elapsed 1202s ETA 37m02s
+[heartbeat] train 35.3% micro 1/4 step 206/584 epoch 2 elapsed 1207s ETA 36m54s
+[heartbeat] train 35.3% micro 4/4 step 206/584 epoch 2 elapsed 1212s ETA 37m04s
+[heartbeat] train 35.4% micro 3/4 step 207/584 epoch 2 elapsed 1217s ETA 36m56s
+[heartbeat] train 35.6% micro 3/4 step 208/584 epoch 2 elapsed 1222s ETA 36m49s
+[heartbeat] train 35.8% micro 2/4 step 209/584 epoch 2 elapsed 1227s ETA 36m41s
+[heartbeat] train 36.0% micro 1/4 step 210/584 epoch 2 elapsed 1232s ETA 36m34s
+[heartbeat] train 36.1% micro 1/4 step 211/584 epoch 2 elapsed 1237s ETA 36m26s
+[heartbeat] train 36.1% micro 4/4 step 211/584 epoch 2 elapsed 1242s ETA 36m35s
+[heartbeat] train 36.3% micro 3/4 step 212/584 epoch 2 elapsed 1247s ETA 36m28s
+[heartbeat] train 36.5% micro 3/4 step 213/584 epoch 2 elapsed 1252s ETA 36m20s
+[heartbeat] train 36.6% micro 2/4 step 214/584 epoch 2 elapsed 1257s ETA 36m13s
+[heartbeat] train 36.8% micro 1/4 step 215/584 epoch 2 elapsed 1262s ETA 36m06s
+[heartbeat] train 37.0% micro 1/4 step 216/584 epoch 2 elapsed 1267s ETA 35m58s
+[heartbeat] train 37.0% micro 4/4 step 216/584 epoch 2 elapsed 1272s ETA 36m07s
+[heartbeat] train 37.2% micro 4/4 step 217/584 epoch 2 elapsed 1277s ETA 36m00s
+[heartbeat] train 37.3% micro 3/4 step 218/584 epoch 2 elapsed 1282s ETA 35m52s
+[heartbeat] eval 3.3% blocks 8/242 elapsed 0s ETA 0m00s
+[heartbeat] train 37.5% step 219/584 epoch 2 loss 3.9551 elapsed 1287s ETA 35m45s
+[heartbeat] eval 33.1% blocks 80/242 elapsed 5s ETA 0m10s
+[heartbeat] train 37.5% step 219/584 epoch 2 loss 3.9551 elapsed 1292s ETA 35m53s
+[heartbeat] eval 62.8% blocks 152/242 elapsed 10s ETA 0m06s
+[heartbeat] train 37.5% step 219/584 epoch 2 loss 3.9551 elapsed 1297s ETA 36m02s
+[heartbeat] eval 92.6% blocks 224/242 elapsed 16s ETA 0m01s
+[heartbeat] train 37.5% step 219/584 epoch 2 loss 3.9551 elapsed 1302s ETA 36m10s
+[heartbeat] eval 100.0% blocks 242/242 elapsed 17s ETA 0m00s
+epoch 3 val loss 3.97758 (ppl 53.3878)
+saved best
+[heartbeat] train 37.5% micro 4/4 step 219/584 epoch 3 elapsed 1307s ETA 36m18s
+[heartbeat] train 37.7% micro 3/4 step 220/584 epoch 3 elapsed 1312s ETA 36m11s
+[heartbeat] train 37.8% micro 2/4 step 221/584 epoch 3 elapsed 1317s ETA 36m03s
+[heartbeat] train 38.0% micro 2/4 step 222/584 epoch 3 elapsed 1322s ETA 35m56s
+[heartbeat] train 38.2% micro 1/4 step 223/584 epoch 3 elapsed 1327s ETA 35m48s
+[heartbeat] train 38.2% micro 4/4 step 223/584 epoch 3 elapsed 1332s ETA 35m56s
+[heartbeat] train 38.4% micro 4/4 step 224/584 epoch 3 elapsed 1337s ETA 35m49s
+step 225 epoch 3 loss 3.91157 lr 2.57e-04
+[heartbeat] train 38.5% micro 3/4 step 225/584 epoch 3 elapsed 1342s ETA 35m41s
+[heartbeat] train 38.7% micro 2/4 step 226/584 epoch 3 elapsed 1347s ETA 35m34s
+[heartbeat] train 38.9% micro 2/4 step 227/584 epoch 3 elapsed 1352s ETA 35m26s
+[heartbeat] train 39.0% micro 1/4 step 228/584 epoch 3 elapsed 1357s ETA 35m19s
+[heartbeat] train 39.2% micro 1/4 step 229/584 epoch 3 elapsed 1362s ETA 35m11s
+[heartbeat] train 39.2% micro 4/4 step 229/584 epoch 3 elapsed 1367s ETA 35m19s
+[heartbeat] train 39.4% micro 3/4 step 230/584 epoch 3 elapsed 1372s ETA 35m12s
+[heartbeat] train 39.6% micro 3/4 step 231/584 epoch 3 elapsed 1377s ETA 35m04s
+[heartbeat] train 39.7% micro 2/4 step 232/584 epoch 3 elapsed 1382s ETA 34m57s
+[heartbeat] train 39.9% micro 1/4 step 233/584 epoch 3 elapsed 1387s ETA 34m50s
+[heartbeat] train 39.9% micro 4/4 step 233/584 epoch 3 elapsed 1392s ETA 34m57s
+[heartbeat] train 40.1% micro 4/4 step 234/584 epoch 3 elapsed 1397s ETA 34m50s
+[heartbeat] train 40.2% micro 3/4 step 235/584 epoch 3 elapsed 1402s ETA 34m42s
+[heartbeat] train 40.4% micro 2/4 step 236/584 epoch 3 elapsed 1407s ETA 34m35s
+[heartbeat] train 40.6% micro 1/4 step 237/584 epoch 3 elapsed 1412s ETA 34m28s
+[heartbeat] train 40.8% micro 1/4 step 238/584 epoch 3 elapsed 1417s ETA 34m20s
+[heartbeat] train 40.8% micro 4/4 step 238/584 epoch 3 elapsed 1422s ETA 34m27s
+[heartbeat] train 40.9% micro 3/4 step 239/584 epoch 3 elapsed 1427s ETA 34m20s
+[heartbeat] train 41.1% micro 3/4 step 240/584 epoch 3 elapsed 1432s ETA 34m13s
+[heartbeat] train 41.3% micro 2/4 step 241/584 epoch 3 elapsed 1437s ETA 34m05s
+[heartbeat] train 41.4% micro 1/4 step 242/584 epoch 3 elapsed 1442s ETA 33m58s
+[heartbeat] train 41.6% micro 1/4 step 243/584 epoch 3 elapsed 1447s ETA 33m51s
+[heartbeat] train 41.6% micro 4/4 step 243/584 epoch 3 elapsed 1452s ETA 33m58s
+[heartbeat] train 41.8% micro 3/4 step 244/584 epoch 3 elapsed 1457s ETA 33m51s
+[heartbeat] train 42.0% micro 3/4 step 245/584 epoch 3 elapsed 1462s ETA 33m43s
+[heartbeat] train 42.1% micro 2/4 step 246/584 epoch 3 elapsed 1467s ETA 33m36s
+[heartbeat] train 42.3% micro 1/4 step 247/584 epoch 3 elapsed 1472s ETA 33m29s
+[heartbeat] train 42.3% micro 4/4 step 247/584 epoch 3 elapsed 1477s ETA 33m35s
+[heartbeat] train 42.5% micro 4/4 step 248/584 epoch 3 elapsed 1482s ETA 33m28s
+[heartbeat] train 42.6% micro 3/4 step 249/584 epoch 3 elapsed 1487s ETA 33m21s
+step 250 epoch 3 loss 3.88659 lr 2.39e-04
+[heartbeat] train 42.8% micro 3/4 step 250/584 epoch 3 elapsed 1492s ETA 33m14s
+[heartbeat] train 43.0% micro 2/4 step 251/584 epoch 3 elapsed 1497s ETA 33m06s
+[heartbeat] train 43.2% micro 1/4 step 252/584 epoch 3 elapsed 1502s ETA 32m59s
+[heartbeat] train 43.3% micro 1/4 step 253/584 epoch 3 elapsed 1507s ETA 32m52s
+[heartbeat] train 43.3% micro 4/4 step 253/584 epoch 3 elapsed 1512s ETA 32m59s
+[heartbeat] train 43.5% micro 3/4 step 254/584 epoch 3 elapsed 1517s ETA 32m51s
+[heartbeat] train 43.7% micro 3/4 step 255/584 epoch 3 elapsed 1522s ETA 32m44s
+[heartbeat] train 43.8% micro 2/4 step 256/584 epoch 3 elapsed 1527s ETA 32m37s
+[heartbeat] train 44.0% micro 1/4 step 257/584 epoch 3 elapsed 1532s ETA 32m30s
+[heartbeat] train 44.2% micro 1/4 step 258/584 epoch 3 elapsed 1537s ETA 32m22s
+[heartbeat] train 44.2% micro 4/4 step 258/584 epoch 3 elapsed 1542s ETA 32m29s
+[heartbeat] train 44.3% micro 4/4 step 259/584 epoch 3 elapsed 1547s ETA 32m22s
+[heartbeat] train 44.5% micro 3/4 step 260/584 epoch 3 elapsed 1552s ETA 32m14s
+[heartbeat] train 44.7% micro 2/4 step 261/584 epoch 3 elapsed 1557s ETA 32m07s
+[heartbeat] train 44.9% micro 2/4 step 262/584 epoch 3 elapsed 1562s ETA 32m00s
+[heartbeat] train 45.0% micro 1/4 step 263/584 epoch 3 elapsed 1567s ETA 31m53s
+[heartbeat] train 45.0% micro 4/4 step 263/584 epoch 3 elapsed 1572s ETA 31m59s
+[heartbeat] train 45.2% micro 4/4 step 264/584 epoch 3 elapsed 1577s ETA 31m52s
+[heartbeat] train 45.4% micro 3/4 step 265/584 epoch 3 elapsed 1582s ETA 31m45s
+[heartbeat] train 45.5% micro 3/4 step 266/584 epoch 3 elapsed 1587s ETA 31m38s
+[heartbeat] train 45.7% micro 2/4 step 267/584 epoch 3 elapsed 1592s ETA 31m31s
+[heartbeat] train 45.9% micro 1/4 step 268/584 epoch 3 elapsed 1597s ETA 31m23s
+[heartbeat] train 46.1% micro 1/4 step 269/584 epoch 3 elapsed 1602s ETA 31m16s
+[heartbeat] train 46.1% micro 4/4 step 269/584 epoch 3 elapsed 1607s ETA 31m22s
+[heartbeat] train 46.2% micro 4/4 step 270/584 epoch 3 elapsed 1612s ETA 31m15s
+[heartbeat] train 46.4% micro 3/4 step 271/584 epoch 3 elapsed 1617s ETA 31m08s
+[heartbeat] train 46.6% micro 2/4 step 272/584 epoch 3 elapsed 1622s ETA 31m01s
+[heartbeat] train 46.7% micro 2/4 step 273/584 epoch 3 elapsed 1627s ETA 30m54s
+[heartbeat] train 46.9% micro 1/4 step 274/584 epoch 3 elapsed 1632s ETA 30m47s
+[heartbeat] train 46.9% micro 4/4 step 274/584 epoch 3 elapsed 1637s ETA 30m53s
+step 275 epoch 3 loss 3.84491 lr 2.20e-04
+[heartbeat] train 47.1% micro 4/4 step 275/584 epoch 3 elapsed 1642s ETA 30m46s
+[heartbeat] train 47.3% micro 3/4 step 276/584 epoch 3 elapsed 1647s ETA 30m38s
+[heartbeat] train 47.4% micro 2/4 step 277/584 epoch 3 elapsed 1652s ETA 30m31s
+[heartbeat] train 47.6% micro 2/4 step 278/584 epoch 3 elapsed 1657s ETA 30m24s
+[heartbeat] train 47.8% micro 1/4 step 279/584 epoch 3 elapsed 1662s ETA 30m17s
+[heartbeat] train 47.9% micro 1/4 step 280/584 epoch 3 elapsed 1667s ETA 30m10s
+[heartbeat] train 47.9% micro 4/4 step 280/584 epoch 3 elapsed 1672s ETA 30m16s
+[heartbeat] train 48.1% micro 3/4 step 281/584 epoch 3 elapsed 1677s ETA 30m09s
+[heartbeat] train 48.3% micro 3/4 step 282/584 epoch 3 elapsed 1682s ETA 30m02s
+[heartbeat] train 48.5% micro 2/4 step 283/584 epoch 3 elapsed 1687s ETA 29m55s
+[heartbeat] train 48.6% micro 1/4 step 284/584 epoch 3 elapsed 1693s ETA 29m48s
+[heartbeat] train 48.8% micro 1/4 step 285/584 epoch 3 elapsed 1698s ETA 29m41s
+[heartbeat] train 48.8% micro 4/4 step 285/584 epoch 3 elapsed 1703s ETA 29m46s
+[heartbeat] train 49.0% micro 4/4 step 286/584 epoch 3 elapsed 1708s ETA 29m39s
+[heartbeat] train 49.1% micro 3/4 step 287/584 epoch 3 elapsed 1713s ETA 29m32s
+[heartbeat] train 49.3% micro 2/4 step 288/584 epoch 3 elapsed 1718s ETA 29m25s
+[heartbeat] train 49.5% micro 2/4 step 289/584 epoch 3 elapsed 1723s ETA 29m18s
+[heartbeat] train 49.7% micro 1/4 step 290/584 epoch 3 elapsed 1728s ETA 29m11s
+[heartbeat] train 49.7% micro 4/4 step 290/584 epoch 3 elapsed 1733s ETA 29m16s
+[heartbeat] train 49.8% micro 4/4 step 291/584 epoch 3 elapsed 1738s ETA 29m10s
+[heartbeat] eval 3.3% blocks 8/242 elapsed 0s ETA 0m00s
+[heartbeat] train 50.0% step 292/584 epoch 3 loss 3.7951 elapsed 1743s ETA 29m03s
+[heartbeat] eval 33.1% blocks 80/242 elapsed 5s ETA 0m11s
+[heartbeat] train 50.0% step 292/584 epoch 3 loss 3.7951 elapsed 1748s ETA 29m08s
+[heartbeat] eval 62.8% blocks 152/242 elapsed 10s ETA 0m06s
+[heartbeat] train 50.0% step 292/584 epoch 3 loss 3.7951 elapsed 1753s ETA 29m13s
+[heartbeat] eval 92.6% blocks 224/242 elapsed 16s ETA 0m01s
+[heartbeat] eval 100.0% blocks 242/242 elapsed 17s ETA 0m00s
+epoch 4 val loss 3.90905 (ppl 49.8515)
+saved best
+[heartbeat] train 50.0% micro 1/4 step 292/584 epoch 4 elapsed 1758s ETA 29m18s
+[heartbeat] train 50.2% micro 1/4 step 293/584 epoch 4 elapsed 1763s ETA 29m11s
+[heartbeat] train 50.2% micro 4/4 step 293/584 epoch 4 elapsed 1768s ETA 29m16s
+[heartbeat] train 50.3% micro 3/4 step 294/584 epoch 4 elapsed 1773s ETA 29m09s
+[heartbeat] train 50.5% micro 3/4 step 295/584 epoch 4 elapsed 1778s ETA 29m02s
+[heartbeat] train 50.7% micro 2/4 step 296/584 epoch 4 elapsed 1783s ETA 28m54s
+[heartbeat] train 50.9% micro 2/4 step 297/584 epoch 4 elapsed 1788s ETA 28m47s
+[heartbeat] train 51.0% micro 1/4 step 298/584 epoch 4 elapsed 1793s ETA 28m40s
+[heartbeat] train 51.0% micro 4/4 step 298/584 epoch 4 elapsed 1798s ETA 28m45s
+[heartbeat] train 51.2% micro 4/4 step 299/584 epoch 4 elapsed 1803s ETA 28m38s
+step 300 epoch 4 loss 3.83239 lr 1.99e-04
+[heartbeat] train 51.4% micro 3/4 step 300/584 epoch 4 elapsed 1808s ETA 28m31s
+[heartbeat] train 51.5% micro 3/4 step 301/584 epoch 4 elapsed 1813s ETA 28m24s
+[heartbeat] train 51.7% micro 2/4 step 302/584 epoch 4 elapsed 1818s ETA 28m17s
+[heartbeat] train 51.9% micro 1/4 step 303/584 epoch 4 elapsed 1823s ETA 28m10s
+[heartbeat] train 52.1% micro 1/4 step 304/584 epoch 4 elapsed 1828s ETA 28m03s
+[heartbeat] train 52.1% micro 4/4 step 304/584 epoch 4 elapsed 1833s ETA 28m08s
+[heartbeat] train 52.2% micro 4/4 step 305/584 epoch 4 elapsed 1838s ETA 28m01s
+[heartbeat] train 52.4% micro 3/4 step 306/584 epoch 4 elapsed 1843s ETA 27m54s
+[heartbeat] train 52.6% micro 3/4 step 307/584 epoch 4 elapsed 1848s ETA 27m47s
+[heartbeat] train 52.7% micro 2/4 step 308/584 epoch 4 elapsed 1853s ETA 27m40s
+[heartbeat] train 52.9% micro 1/4 step 309/584 epoch 4 elapsed 1858s ETA 27m33s
+[heartbeat] train 53.1% micro 1/4 step 310/584 epoch 4 elapsed 1863s ETA 27m26s
+[heartbeat] train 53.1% micro 4/4 step 310/584 epoch 4 elapsed 1868s ETA 27m31s
+[heartbeat] train 53.3% micro 4/4 step 311/584 epoch 4 elapsed 1873s ETA 27m24s
+[heartbeat] train 53.4% micro 3/4 step 312/584 epoch 4 elapsed 1878s ETA 27m17s
+[heartbeat] train 53.6% micro 3/4 step 313/584 epoch 4 elapsed 1883s ETA 27m10s
+[heartbeat] train 53.8% micro 2/4 step 314/584 epoch 4 elapsed 1888s ETA 27m03s
+[heartbeat] train 53.9% micro 2/4 step 315/584 epoch 4 elapsed 1893s ETA 26m56s
+[heartbeat] train 54.1% micro 1/4 step 316/584 epoch 4 elapsed 1898s ETA 26m50s
+[heartbeat] train 54.1% micro 4/4 step 316/584 epoch 4 elapsed 1903s ETA 26m54s
+[heartbeat] train 54.3% micro 4/4 step 317/584 epoch 4 elapsed 1908s ETA 26m47s
+[heartbeat] train 54.5% micro 3/4 step 318/584 epoch 4 elapsed 1913s ETA 26m40s
+[heartbeat] train 54.6% micro 3/4 step 319/584 epoch 4 elapsed 1918s ETA 26m33s
+[heartbeat] train 54.8% micro 2/4 step 320/584 epoch 4 elapsed 1923s ETA 26m26s
+[heartbeat] train 55.0% micro 2/4 step 321/584 epoch 4 elapsed 1928s ETA 26m20s
+[heartbeat] train 55.1% micro 1/4 step 322/584 epoch 4 elapsed 1933s ETA 26m13s
+[heartbeat] train 55.3% micro 1/4 step 323/584 epoch 4 elapsed 1938s ETA 26m06s
+[heartbeat] train 55.3% micro 4/4 step 323/584 epoch 4 elapsed 1943s ETA 26m10s
+[heartbeat] train 55.5% micro 4/4 step 324/584 epoch 4 elapsed 1948s ETA 26m03s
+step 325 epoch 4 loss 3.82923 lr 1.76e-04
+[heartbeat] train 55.7% micro 3/4 step 325/584 epoch 4 elapsed 1953s ETA 25m56s
+[heartbeat] train 55.8% micro 2/4 step 326/584 epoch 4 elapsed 1958s ETA 25m50s
+[heartbeat] train 56.0% micro 2/4 step 327/584 epoch 4 elapsed 1963s ETA 25m43s
+[heartbeat] train 56.2% micro 1/4 step 328/584 epoch 4 elapsed 1968s ETA 25m36s
+[heartbeat] train 56.3% micro 1/4 step 329/584 epoch 4 elapsed 1973s ETA 25m29s
+[heartbeat] train 56.3% micro 4/4 step 329/584 epoch 4 elapsed 1978s ETA 25m33s
+[heartbeat] train 56.5% micro 4/4 step 330/584 epoch 4 elapsed 1983s ETA 25m26s
+[heartbeat] train 56.7% micro 3/4 step 331/584 epoch 4 elapsed 1988s ETA 25m19s
+[heartbeat] train 56.8% micro 3/4 step 332/584 epoch 4 elapsed 1993s ETA 25m13s
+[heartbeat] train 57.0% micro 2/4 step 333/584 epoch 4 elapsed 1998s ETA 25m06s
+[heartbeat] train 57.2% micro 1/4 step 334/584 epoch 4 elapsed 2003s ETA 24m59s
+[heartbeat] train 57.4% micro 1/4 step 335/584 epoch 4 elapsed 2008s ETA 24m52s
+[heartbeat] train 57.4% micro 4/4 step 335/584 epoch 4 elapsed 2013s ETA 24m56s
+[heartbeat] train 57.5% micro 4/4 step 336/584 epoch 4 elapsed 2018s ETA 24m49s
+[heartbeat] train 57.7% micro 3/4 step 337/584 epoch 4 elapsed 2023s ETA 24m43s
+[heartbeat] train 57.9% micro 2/4 step 338/584 epoch 4 elapsed 2028s ETA 24m36s
+[heartbeat] train 58.0% micro 2/4 step 339/584 epoch 4 elapsed 2033s ETA 24m29s
+[heartbeat] train 58.2% micro 1/4 step 340/584 epoch 4 elapsed 2038s ETA 24m23s
+[heartbeat] train 58.4% micro 1/4 step 341/584 epoch 4 elapsed 2043s ETA 24m16s
+[heartbeat] train 58.4% micro 4/4 step 341/584 epoch 4 elapsed 2048s ETA 24m19s
+[heartbeat] train 58.6% micro 4/4 step 342/584 epoch 4 elapsed 2053s ETA 24m13s
+[heartbeat] train 58.7% micro 3/4 step 343/584 epoch 4 elapsed 2058s ETA 24m06s
+[heartbeat] train 58.9% micro 3/4 step 344/584 epoch 4 elapsed 2063s ETA 23m59s
+[heartbeat] train 59.1% micro 2/4 step 345/584 epoch 4 elapsed 2068s ETA 23m53s
+[heartbeat] train 59.2% micro 2/4 step 346/584 epoch 4 elapsed 2073s ETA 23m46s
+[heartbeat] train 59.4% micro 1/4 step 347/584 epoch 4 elapsed 2078s ETA 23m39s
+[heartbeat] train 59.6% micro 1/4 step 348/584 epoch 4 elapsed 2083s ETA 23m33s
+[heartbeat] train 59.6% micro 4/4 step 348/584 epoch 4 elapsed 2088s ETA 23m36s
+[heartbeat] train 59.8% micro 3/4 step 349/584 epoch 4 elapsed 2093s ETA 23m29s
+step 350 epoch 4 loss 3.78229 lr 1.54e-04
+[heartbeat] train 59.9% micro 3/4 step 350/584 epoch 4 elapsed 2098s ETA 23m23s
+[heartbeat] train 60.1% micro 2/4 step 351/584 epoch 4 elapsed 2103s ETA 23m16s
+[heartbeat] train 60.3% micro 2/4 step 352/584 epoch 4 elapsed 2108s ETA 23m09s
+[heartbeat] train 60.4% micro 1/4 step 353/584 epoch 4 elapsed 2113s ETA 23m03s
+[heartbeat] train 60.4% micro 4/4 step 353/584 epoch 4 elapsed 2118s ETA 23m06s
+[heartbeat] train 60.6% micro 4/4 step 354/584 epoch 4 elapsed 2123s ETA 22m59s
+[heartbeat] train 60.8% micro 3/4 step 355/584 epoch 4 elapsed 2128s ETA 22m53s
+[heartbeat] train 61.0% micro 3/4 step 356/584 epoch 4 elapsed 2133s ETA 22m46s
+[heartbeat] train 61.1% micro 2/4 step 357/584 epoch 4 elapsed 2138s ETA 22m40s
+[heartbeat] train 61.3% micro 2/4 step 358/584 epoch 4 elapsed 2143s ETA 22m33s
+[heartbeat] train 61.5% micro 1/4 step 359/584 epoch 4 elapsed 2148s ETA 22m26s
+[heartbeat] train 61.6% micro 1/4 step 360/584 epoch 4 elapsed 2153s ETA 22m20s
+[heartbeat] train 61.6% micro 4/4 step 360/584 epoch 4 elapsed 2158s ETA 22m23s
+[heartbeat] train 61.8% micro 4/4 step 361/584 epoch 4 elapsed 2163s ETA 22m16s
+[heartbeat] train 62.0% micro 3/4 step 362/584 epoch 4 elapsed 2168s ETA 22m10s
+[heartbeat] train 62.2% micro 3/4 step 363/584 epoch 4 elapsed 2173s ETA 22m03s
+[heartbeat] train 62.3% micro 2/4 step 364/584 epoch 4 elapsed 2178s ETA 21m56s
+[heartbeat] eval 3.3% blocks 8/242 elapsed 0s ETA 0m00s
+[heartbeat] train 62.5% step 365/584 epoch 4 loss 3.7612 elapsed 2183s ETA 21m50s
+[heartbeat] eval 33.1% blocks 80/242 elapsed 5s ETA 0m10s
+[heartbeat] train 62.5% step 365/584 epoch 4 loss 3.7612 elapsed 2188s ETA 21m53s
+[heartbeat] eval 62.8% blocks 152/242 elapsed 10s ETA 0m06s
+[heartbeat] train 62.5% step 365/584 epoch 4 loss 3.7612 elapsed 2193s ETA 21m56s
+[heartbeat] eval 92.6% blocks 224/242 elapsed 15s ETA 0m01s
+[heartbeat] train 62.5% step 365/584 epoch 4 loss 3.7612 elapsed 2199s ETA 21m59s
+[heartbeat] eval 100.0% blocks 242/242 elapsed 16s ETA 0m00s
+epoch 5 val loss 3.8771 (ppl 48.2838)
+saved best
+[heartbeat] train 62.5% micro 3/4 step 365/584 epoch 5 elapsed 2204s ETA 22m02s
+[heartbeat] train 62.7% micro 3/4 step 366/584 epoch 5 elapsed 2209s ETA 21m55s
+[heartbeat] train 62.8% micro 2/4 step 367/584 epoch 5 elapsed 2214s ETA 21m49s
+[heartbeat] train 63.0% micro 2/4 step 368/584 epoch 5 elapsed 2219s ETA 21m42s
+[heartbeat] train 63.2% micro 1/4 step 369/584 epoch 5 elapsed 2224s ETA 21m35s
+[heartbeat] train 63.4% micro 1/4 step 370/584 epoch 5 elapsed 2229s ETA 21m29s
+[heartbeat] train 63.4% micro 4/4 step 370/584 epoch 5 elapsed 2234s ETA 21m32s
+[heartbeat] train 63.5% micro 4/4 step 371/584 epoch 5 elapsed 2239s ETA 21m25s
+[heartbeat] train 63.7% micro 3/4 step 372/584 epoch 5 elapsed 2244s ETA 21m18s
+[heartbeat] train 63.9% micro 3/4 step 373/584 epoch 5 elapsed 2249s ETA 21m12s
+[heartbeat] train 64.0% micro 2/4 step 374/584 epoch 5 elapsed 2254s ETA 21m05s
+step 375 epoch 5 loss 3.66217 lr 1.31e-04
+[heartbeat] train 64.2% micro 2/4 step 375/584 epoch 5 elapsed 2259s ETA 20m59s
+[heartbeat] train 64.4% micro 1/4 step 376/584 epoch 5 elapsed 2264s ETA 20m52s
+[heartbeat] train 64.6% micro 1/4 step 377/584 epoch 5 elapsed 2269s ETA 20m45s
+[heartbeat] train 64.6% micro 4/4 step 377/584 epoch 5 elapsed 2274s ETA 20m48s
+[heartbeat] train 64.7% micro 4/4 step 378/584 epoch 5 elapsed 2279s ETA 20m42s
+[heartbeat] train 64.9% micro 3/4 step 379/584 epoch 5 elapsed 2284s ETA 20m35s
+[heartbeat] train 65.1% micro 3/4 step 380/584 epoch 5 elapsed 2289s ETA 20m28s
+[heartbeat] train 65.2% micro 2/4 step 381/584 epoch 5 elapsed 2294s ETA 20m22s
+[heartbeat] train 65.4% micro 2/4 step 382/584 epoch 5 elapsed 2299s ETA 20m15s
+[heartbeat] train 65.6% micro 1/4 step 383/584 epoch 5 elapsed 2304s ETA 20m09s
+[heartbeat] train 65.8% micro 1/4 step 384/584 epoch 5 elapsed 2309s ETA 20m02s
+[heartbeat] train 65.8% micro 4/4 step 384/584 epoch 5 elapsed 2314s ETA 20m05s
+[heartbeat] train 65.9% micro 4/4 step 385/584 epoch 5 elapsed 2319s ETA 19m58s
+[heartbeat] train 66.1% micro 3/4 step 386/584 epoch 5 elapsed 2324s ETA 19m52s
+[heartbeat] train 66.3% micro 3/4 step 387/584 epoch 5 elapsed 2329s ETA 19m45s
+[heartbeat] train 66.4% micro 2/4 step 388/584 epoch 5 elapsed 2334s ETA 19m39s
+[heartbeat] train 66.6% micro 1/4 step 389/584 epoch 5 elapsed 2339s ETA 19m32s
+[heartbeat] train 66.8% micro 1/4 step 390/584 epoch 5 elapsed 2344s ETA 19m26s
+[heartbeat] train 66.8% micro 4/4 step 390/584 epoch 5 elapsed 2349s ETA 19m28s
+[heartbeat] train 67.0% micro 4/4 step 391/584 epoch 5 elapsed 2354s ETA 19m22s
+[heartbeat] train 67.1% micro 3/4 step 392/584 epoch 5 elapsed 2359s ETA 19m15s
+[heartbeat] train 67.3% micro 3/4 step 393/584 epoch 5 elapsed 2364s ETA 19m09s
+[heartbeat] train 67.5% micro 2/4 step 394/584 epoch 5 elapsed 2369s ETA 19m02s
+[heartbeat] train 67.6% micro 2/4 step 395/584 epoch 5 elapsed 2374s ETA 18m56s
+[heartbeat] train 67.8% micro 1/4 step 396/584 epoch 5 elapsed 2379s ETA 18m49s
+[heartbeat] train 68.0% micro 1/4 step 397/584 epoch 5 elapsed 2384s ETA 18m43s
+[heartbeat] train 68.0% micro 4/4 step 397/584 epoch 5 elapsed 2389s ETA 18m45s
+[heartbeat] train 68.2% micro 4/4 step 398/584 epoch 5 elapsed 2394s ETA 18m38s
+[heartbeat] train 68.3% micro 3/4 step 399/584 epoch 5 elapsed 2399s ETA 18m32s
+step 400 epoch 5 loss 3.78898 lr 1.09e-04
+[heartbeat] train 68.5% micro 2/4 step 400/584 epoch 5 elapsed 2404s ETA 18m26s
+[heartbeat] train 68.7% micro 2/4 step 401/584 epoch 5 elapsed 2409s ETA 18m19s
+[heartbeat] train 68.8% micro 1/4 step 402/584 epoch 5 elapsed 2414s ETA 18m13s
+[heartbeat] train 69.0% micro 1/4 step 403/584 epoch 5 elapsed 2419s ETA 18m06s
+[heartbeat] train 69.0% micro 4/4 step 403/584 epoch 5 elapsed 2424s ETA 18m08s
+[heartbeat] train 69.2% micro 4/4 step 404/584 epoch 5 elapsed 2429s ETA 18m02s
+[heartbeat] train 69.3% micro 3/4 step 405/584 epoch 5 elapsed 2434s ETA 17m55s
+[heartbeat] train 69.5% micro 3/4 step 406/584 epoch 5 elapsed 2439s ETA 17m49s
+[heartbeat] train 69.7% micro 2/4 step 407/584 epoch 5 elapsed 2444s ETA 17m43s
+[heartbeat] train 69.9% micro 2/4 step 408/584 epoch 5 elapsed 2449s ETA 17m36s
+[heartbeat] train 70.0% micro 1/4 step 409/584 epoch 5 elapsed 2454s ETA 17m30s
+[heartbeat] train 70.2% micro 1/4 step 410/584 epoch 5 elapsed 2459s ETA 17m23s
+[heartbeat] train 70.2% micro 4/4 step 410/584 epoch 5 elapsed 2464s ETA 17m25s
+[heartbeat] train 70.4% micro 4/4 step 411/584 epoch 5 elapsed 2469s ETA 17m19s
+[heartbeat] train 70.5% micro 3/4 step 412/584 epoch 5 elapsed 2474s ETA 17m13s
+[heartbeat] train 70.7% micro 3/4 step 413/584 epoch 5 elapsed 2479s ETA 17m06s
+[heartbeat] train 70.9% micro 2/4 step 414/584 epoch 5 elapsed 2484s ETA 17m00s
+[heartbeat] train 71.1% micro 2/4 step 415/584 epoch 5 elapsed 2489s ETA 16m53s
+[heartbeat] train 71.2% micro 1/4 step 416/584 epoch 5 elapsed 2494s ETA 16m47s
+[heartbeat] train 71.4% micro 1/4 step 417/584 epoch 5 elapsed 2499s ETA 16m41s
+[heartbeat] train 71.4% micro 4/4 step 417/584 epoch 5 elapsed 2504s ETA 16m43s
+[heartbeat] train 71.6% micro 4/4 step 418/584 epoch 5 elapsed 2509s ETA 16m36s
+[heartbeat] train 71.7% micro 3/4 step 419/584 epoch 5 elapsed 2514s ETA 16m30s
+[heartbeat] train 71.9% micro 3/4 step 420/584 epoch 5 elapsed 2519s ETA 16m23s
+[heartbeat] train 72.1% micro 2/4 step 421/584 epoch 5 elapsed 2524s ETA 16m17s
+[heartbeat] train 72.3% micro 2/4 step 422/584 epoch 5 elapsed 2529s ETA 16m11s
+[heartbeat] train 72.4% micro 1/4 step 423/584 epoch 5 elapsed 2534s ETA 16m04s
+[heartbeat] train 72.6% micro 1/4 step 424/584 epoch 5 elapsed 2539s ETA 15m58s
+[heartbeat] train 72.6% micro 4/4 step 424/584 epoch 5 elapsed 2544s ETA 16m00s
+step 425 epoch 5 loss 3.75257 lr 8.90e-05
+[heartbeat] train 72.8% micro 4/4 step 425/584 epoch 5 elapsed 2549s ETA 15m53s
+[heartbeat] train 72.9% micro 3/4 step 426/584 epoch 5 elapsed 2554s ETA 15m47s
+[heartbeat] train 73.1% micro 3/4 step 427/584 epoch 5 elapsed 2559s ETA 15m41s
+[heartbeat] train 73.3% micro 2/4 step 428/584 epoch 5 elapsed 2564s ETA 15m34s
+[heartbeat] train 73.5% micro 2/4 step 429/584 epoch 5 elapsed 2569s ETA 15m28s
+[heartbeat] train 73.6% micro 1/4 step 430/584 epoch 5 elapsed 2574s ETA 15m22s
+[heartbeat] train 73.8% micro 1/4 step 431/584 epoch 5 elapsed 2579s ETA 15m15s
+[heartbeat] train 73.8% micro 4/4 step 431/584 epoch 5 elapsed 2584s ETA 15m17s
+[heartbeat] train 74.0% micro 4/4 step 432/584 epoch 5 elapsed 2589s ETA 15m11s
+[heartbeat] train 74.1% micro 4/4 step 433/584 epoch 5 elapsed 2594s ETA 15m04s
+[heartbeat] train 74.3% micro 3/4 step 434/584 epoch 5 elapsed 2599s ETA 14m58s
+[heartbeat] train 74.5% micro 3/4 step 435/584 epoch 5 elapsed 2604s ETA 14m52s
+[heartbeat] train 74.7% micro 2/4 step 436/584 epoch 5 elapsed 2609s ETA 14m45s
+[heartbeat] train 74.8% micro 1/4 step 437/584 epoch 5 elapsed 2614s ETA 14m39s
+[heartbeat] train 75.0% step 438/584 epoch 5 loss 3.7883 elapsed 2619s ETA 14m33s
+[heartbeat] eval 3.3% blocks 8/242 elapsed 0s ETA 0m00s
+[heartbeat] train 75.0% step 438/584 epoch 5 loss 3.7883 elapsed 2624s ETA 14m34s
+[heartbeat] eval 33.1% blocks 80/242 elapsed 5s ETA 0m10s
+[heartbeat] train 75.0% step 438/584 epoch 5 loss 3.7883 elapsed 2629s ETA 14m36s
+[heartbeat] eval 62.8% blocks 152/242 elapsed 10s ETA 0m06s
+[heartbeat] train 75.0% step 438/584 epoch 5 loss 3.7883 elapsed 2634s ETA 14m38s
+[heartbeat] eval 92.6% blocks 224/242 elapsed 15s ETA 0m01s
+[heartbeat] eval 100.0% blocks 242/242 elapsed 16s ETA 0m00s
+epoch 6 val loss 3.85833 (ppl 47.3861)
+saved best
+[heartbeat] train 75.0% micro 2/4 step 438/584 epoch 6 elapsed 2639s ETA 14m39s
+[heartbeat] train 75.2% micro 2/4 step 439/584 epoch 6 elapsed 2644s ETA 14m33s
+[heartbeat] train 75.3% micro 1/4 step 440/584 epoch 6 elapsed 2649s ETA 14m27s
+[heartbeat] train 75.5% micro 1/4 step 441/584 epoch 6 elapsed 2654s ETA 14m20s
+[heartbeat] train 75.5% micro 4/4 step 441/584 epoch 6 elapsed 2659s ETA 14m22s
+[heartbeat] train 75.7% micro 4/4 step 442/584 epoch 6 elapsed 2664s ETA 14m16s
+[heartbeat] train 75.9% micro 3/4 step 443/584 epoch 6 elapsed 2669s ETA 14m09s
+[heartbeat] train 76.0% micro 3/4 step 444/584 epoch 6 elapsed 2674s ETA 14m03s
+[heartbeat] train 76.2% micro 2/4 step 445/584 epoch 6 elapsed 2679s ETA 13m57s
+[heartbeat] train 76.4% micro 2/4 step 446/584 epoch 6 elapsed 2684s ETA 13m50s
+[heartbeat] train 76.5% micro 1/4 step 447/584 epoch 6 elapsed 2689s ETA 13m44s
+[heartbeat] train 76.7% micro 1/4 step 448/584 epoch 6 elapsed 2694s ETA 13m38s
+[heartbeat] train 76.7% micro 4/4 step 448/584 epoch 6 elapsed 2699s ETA 13m39s
+[heartbeat] train 76.9% micro 4/4 step 449/584 epoch 6 elapsed 2704s ETA 13m33s
+step 450 epoch 6 loss 3.77932 lr 7.04e-05
+[heartbeat] train 77.1% micro 3/4 step 450/584 epoch 6 elapsed 2710s ETA 13m26s
+[heartbeat] train 77.2% micro 3/4 step 451/584 epoch 6 elapsed 2715s ETA 13m20s
+[heartbeat] train 77.4% micro 2/4 step 452/584 epoch 6 elapsed 2720s ETA 13m14s
+[heartbeat] train 77.6% micro 2/4 step 453/584 epoch 6 elapsed 2725s ETA 13m08s
+[heartbeat] train 77.7% micro 1/4 step 454/584 epoch 6 elapsed 2730s ETA 13m01s
+[heartbeat] train 77.9% micro 1/4 step 455/584 epoch 6 elapsed 2735s ETA 12m55s
+[heartbeat] train 77.9% micro 4/4 step 455/584 epoch 6 elapsed 2740s ETA 12m56s
+[heartbeat] train 78.1% micro 4/4 step 456/584 epoch 6 elapsed 2745s ETA 12m50s
+[heartbeat] train 78.3% micro 3/4 step 457/584 epoch 6 elapsed 2750s ETA 12m44s
+[heartbeat] train 78.4% micro 3/4 step 458/584 epoch 6 elapsed 2755s ETA 12m37s
+[heartbeat] train 78.6% micro 2/4 step 459/584 epoch 6 elapsed 2760s ETA 12m31s
+[heartbeat] train 78.8% micro 2/4 step 460/584 epoch 6 elapsed 2765s ETA 12m25s
+[heartbeat] train 78.9% micro 1/4 step 461/584 epoch 6 elapsed 2770s ETA 12m19s
+[heartbeat] train 79.1% micro 1/4 step 462/584 epoch 6 elapsed 2775s ETA 12m12s
+[heartbeat] train 79.1% micro 4/4 step 462/584 epoch 6 elapsed 2780s ETA 12m14s
+[heartbeat] train 79.3% micro 4/4 step 463/584 epoch 6 elapsed 2785s ETA 12m07s
+[heartbeat] train 79.5% micro 3/4 step 464/584 epoch 6 elapsed 2790s ETA 12m01s
+[heartbeat] train 79.6% micro 3/4 step 465/584 epoch 6 elapsed 2795s ETA 11m55s
+[heartbeat] train 79.8% micro 2/4 step 466/584 epoch 6 elapsed 2800s ETA 11m49s
+[heartbeat] train 80.0% micro 2/4 step 467/584 epoch 6 elapsed 2805s ETA 11m42s
+[heartbeat] train 80.1% micro 1/4 step 468/584 epoch 6 elapsed 2810s ETA 11m36s
+[heartbeat] train 80.3% micro 1/4 step 469/584 epoch 6 elapsed 2815s ETA 11m30s
+[heartbeat] train 80.3% micro 4/4 step 469/584 epoch 6 elapsed 2820s ETA 11m31s
+[heartbeat] train 80.5% micro 4/4 step 470/584 epoch 6 elapsed 2825s ETA 11m25s
+[heartbeat] train 80.7% micro 4/4 step 471/584 epoch 6 elapsed 2830s ETA 11m19s
+[heartbeat] train 80.8% micro 3/4 step 472/584 epoch 6 elapsed 2835s ETA 11m12s
+[heartbeat] train 81.0% micro 3/4 step 473/584 epoch 6 elapsed 2840s ETA 11m06s
+[heartbeat] train 81.2% micro 2/4 step 474/584 epoch 6 elapsed 2845s ETA 11m00s
+step 475 epoch 6 loss 3.67324 lr 5.42e-05
+[heartbeat] train 81.3% micro 2/4 step 475/584 epoch 6 elapsed 2850s ETA 10m54s
+[heartbeat] train 81.5% micro 1/4 step 476/584 epoch 6 elapsed 2855s ETA 10m47s
+[heartbeat] train 81.7% micro 1/4 step 477/584 epoch 6 elapsed 2860s ETA 10m41s
+[heartbeat] train 81.7% micro 4/4 step 477/584 epoch 6 elapsed 2865s ETA 10m42s
+[heartbeat] train 81.8% micro 4/4 step 478/584 epoch 6 elapsed 2870s ETA 10m36s
+[heartbeat] train 82.0% micro 3/4 step 479/584 epoch 6 elapsed 2875s ETA 10m30s
+[heartbeat] train 82.2% micro 3/4 step 480/584 epoch 6 elapsed 2880s ETA 10m24s
+[heartbeat] train 82.4% micro 2/4 step 481/584 epoch 6 elapsed 2885s ETA 10m17s
+[heartbeat] train 82.5% micro 2/4 step 482/584 epoch 6 elapsed 2890s ETA 10m11s
+[heartbeat] train 82.7% micro 1/4 step 483/584 epoch 6 elapsed 2895s ETA 10m05s
+[heartbeat] train 82.9% micro 1/4 step 484/584 epoch 6 elapsed 2900s ETA 9m59s
+[heartbeat] train 82.9% micro 4/4 step 484/584 epoch 6 elapsed 2905s ETA 10m00s
+[heartbeat] train 83.0% micro 4/4 step 485/584 epoch 6 elapsed 2910s ETA 9m54s
+[heartbeat] train 83.2% micro 4/4 step 486/584 epoch 6 elapsed 2915s ETA 9m47s
+[heartbeat] train 83.4% micro 3/4 step 487/584 epoch 6 elapsed 2920s ETA 9m41s
+[heartbeat] train 83.6% micro 3/4 step 488/584 epoch 6 elapsed 2925s ETA 9m35s
+[heartbeat] train 83.7% micro 2/4 step 489/584 epoch 6 elapsed 2930s ETA 9m29s
+[heartbeat] train 83.9% micro 2/4 step 490/584 epoch 6 elapsed 2935s ETA 9m23s
+[heartbeat] train 84.1% micro 1/4 step 491/584 epoch 6 elapsed 2940s ETA 9m16s
+[heartbeat] train 84.2% micro 1/4 step 492/584 epoch 6 elapsed 2945s ETA 9m10s
+[heartbeat] train 84.2% micro 4/4 step 492/584 epoch 6 elapsed 2950s ETA 9m11s
+[heartbeat] train 84.4% micro 4/4 step 493/584 epoch 6 elapsed 2955s ETA 9m05s
+[heartbeat] train 84.6% micro 3/4 step 494/584 epoch 6 elapsed 2960s ETA 8m59s
+[heartbeat] train 84.8% micro 3/4 step 495/584 epoch 6 elapsed 2965s ETA 8m53s
+[heartbeat] train 84.9% micro 2/4 step 496/584 epoch 6 elapsed 2970s ETA 8m47s
+[heartbeat] train 85.1% micro 2/4 step 497/584 epoch 6 elapsed 2975s ETA 8m40s
+[heartbeat] train 85.3% micro 1/4 step 498/584 epoch 6 elapsed 2980s ETA 8m34s
+[heartbeat] train 85.4% micro 1/4 step 499/584 epoch 6 elapsed 2985s ETA 8m28s
+[heartbeat] train 85.4% micro 4/4 step 499/584 epoch 6 elapsed 2990s ETA 8m29s
+step 500 epoch 6 loss 3.69946 lr 4.08e-05
+[heartbeat] train 85.6% micro 4/4 step 500/584 epoch 6 elapsed 2995s ETA 8m23s
+[heartbeat] train 85.8% micro 3/4 step 501/584 epoch 6 elapsed 3000s ETA 8m17s
+[heartbeat] train 86.0% micro 3/4 step 502/584 epoch 6 elapsed 3005s ETA 8m10s
+[heartbeat] train 86.1% micro 2/4 step 503/584 epoch 6 elapsed 3010s ETA 8m04s
+[heartbeat] train 86.3% micro 2/4 step 504/584 epoch 6 elapsed 3015s ETA 7m58s
+[heartbeat] train 86.5% micro 1/4 step 505/584 epoch 6 elapsed 3020s ETA 7m52s
+[heartbeat] train 86.6% micro 1/4 step 506/584 epoch 6 elapsed 3025s ETA 7m46s
+[heartbeat] train 86.6% micro 4/4 step 506/584 epoch 6 elapsed 3030s ETA 7m47s
+[heartbeat] train 86.8% micro 4/4 step 507/584 epoch 6 elapsed 3035s ETA 7m41s
+[heartbeat] train 87.0% micro 3/4 step 508/584 epoch 6 elapsed 3040s ETA 7m34s
+[heartbeat] train 87.2% micro 3/4 step 509/584 epoch 6 elapsed 3045s ETA 7m28s
+[heartbeat] train 87.3% micro 2/4 step 510/584 epoch 6 elapsed 3050s ETA 7m22s
+[heartbeat] eval 3.3% blocks 8/242 elapsed 0s ETA 0m00s
+[heartbeat] train 87.5% step 511/584 epoch 6 loss 3.7277 elapsed 3055s ETA 7m16s
+[heartbeat] eval 33.1% blocks 80/242 elapsed 5s ETA 0m10s
+[heartbeat] train 87.5% step 511/584 epoch 6 loss 3.7277 elapsed 3060s ETA 7m17s
+[heartbeat] eval 62.8% blocks 152/242 elapsed 10s ETA 0m06s
+[heartbeat] train 87.5% step 511/584 epoch 6 loss 3.7277 elapsed 3065s ETA 7m17s
+[heartbeat] eval 92.6% blocks 224/242 elapsed 15s ETA 0m01s
+[heartbeat] train 87.5% step 511/584 epoch 6 loss 3.7277 elapsed 3070s ETA 7m18s
+[heartbeat] eval 100.0% blocks 242/242 elapsed 16s ETA 0m00s
+epoch 7 val loss 3.85005 (ppl 46.9955)
+saved best
+[heartbeat] train 87.5% micro 4/4 step 511/584 epoch 7 elapsed 3075s ETA 7m19s
+[heartbeat] train 87.7% micro 3/4 step 512/584 epoch 7 elapsed 3080s ETA 7m13s
+[heartbeat] train 87.8% micro 3/4 step 513/584 epoch 7 elapsed 3085s ETA 7m07s
+[heartbeat] train 88.0% micro 2/4 step 514/584 epoch 7 elapsed 3090s ETA 7m00s
+[heartbeat] train 88.2% micro 2/4 step 515/584 epoch 7 elapsed 3095s ETA 6m54s
+[heartbeat] train 88.4% micro 1/4 step 516/584 epoch 7 elapsed 3100s ETA 6m48s
+[heartbeat] train 88.5% micro 1/4 step 517/584 epoch 7 elapsed 3105s ETA 6m42s
+[heartbeat] train 88.7% micro 1/4 step 518/584 epoch 7 elapsed 3110s ETA 6m36s
+[heartbeat] train 88.7% micro 4/4 step 518/584 epoch 7 elapsed 3115s ETA 6m36s
+[heartbeat] train 88.9% micro 4/4 step 519/584 epoch 7 elapsed 3120s ETA 6m30s
+[heartbeat] train 89.0% micro 3/4 step 520/584 epoch 7 elapsed 3125s ETA 6m24s
+[heartbeat] train 89.2% micro 3/4 step 521/584 epoch 7 elapsed 3130s ETA 6m18s
+[heartbeat] train 89.4% micro 2/4 step 522/584 epoch 7 elapsed 3135s ETA 6m12s
+[heartbeat] train 89.6% micro 2/4 step 523/584 epoch 7 elapsed 3140s ETA 6m06s
+[heartbeat] train 89.7% micro 1/4 step 524/584 epoch 7 elapsed 3145s ETA 6m00s
+[heartbeat] train 89.9% step 525/584 epoch 7 loss 3.8394 elapsed 3150s ETA 5m54s
+step 525 epoch 7 loss 3.83938 lr 3.05e-05
+[heartbeat] train 89.9% micro 4/4 step 525/584 epoch 7 elapsed 3155s ETA 5m54s
+[heartbeat] train 90.1% micro 4/4 step 526/584 epoch 7 elapsed 3160s ETA 5m48s
+[heartbeat] train 90.2% micro 3/4 step 527/584 epoch 7 elapsed 3165s ETA 5m42s
+[heartbeat] train 90.4% micro 3/4 step 528/584 epoch 7 elapsed 3170s ETA 5m36s
+[heartbeat] train 90.6% micro 2/4 step 529/584 epoch 7 elapsed 3175s ETA 5m30s
+[heartbeat] train 90.8% micro 2/4 step 530/584 epoch 7 elapsed 3180s ETA 5m24s
+[heartbeat] train 90.9% micro 1/4 step 531/584 epoch 7 elapsed 3185s ETA 5m17s
+[heartbeat] train 91.1% micro 1/4 step 532/584 epoch 7 elapsed 3190s ETA 5m11s
+[heartbeat] train 91.1% micro 4/4 step 532/584 epoch 7 elapsed 3195s ETA 5m12s
+[heartbeat] train 91.3% micro 4/4 step 533/584 epoch 7 elapsed 3200s ETA 5m06s
+[heartbeat] train 91.4% micro 3/4 step 534/584 epoch 7 elapsed 3205s ETA 5m00s
+[heartbeat] train 91.6% micro 3/4 step 535/584 epoch 7 elapsed 3210s ETA 4m54s
+[heartbeat] train 91.8% micro 2/4 step 536/584 epoch 7 elapsed 3215s ETA 4m47s
+[heartbeat] train 92.0% micro 2/4 step 537/584 epoch 7 elapsed 3221s ETA 4m41s
+[heartbeat] train 92.1% micro 2/4 step 538/584 epoch 7 elapsed 3226s ETA 4m35s
+[heartbeat] train 92.3% micro 1/4 step 539/584 epoch 7 elapsed 3231s ETA 4m29s
+[heartbeat] train 92.5% micro 1/4 step 540/584 epoch 7 elapsed 3236s ETA 4m23s
+[heartbeat] train 92.5% micro 4/4 step 540/584 epoch 7 elapsed 3241s ETA 4m24s
+[heartbeat] train 92.6% micro 4/4 step 541/584 epoch 7 elapsed 3246s ETA 4m18s
+[heartbeat] train 92.8% micro 3/4 step 542/584 epoch 7 elapsed 3251s ETA 4m11s
+[heartbeat] train 93.0% micro 3/4 step 543/584 epoch 7 elapsed 3256s ETA 4m05s
+[heartbeat] train 93.2% micro 2/4 step 544/584 epoch 7 elapsed 3261s ETA 3m59s
+[heartbeat] train 93.3% micro 2/4 step 545/584 epoch 7 elapsed 3266s ETA 3m53s
+[heartbeat] train 93.5% micro 1/4 step 546/584 epoch 7 elapsed 3271s ETA 3m47s
+[heartbeat] train 93.5% micro 4/4 step 546/584 epoch 7 elapsed 3276s ETA 3m48s
+[heartbeat] train 93.7% micro 4/4 step 547/584 epoch 7 elapsed 3281s ETA 3m41s
+[heartbeat] train 93.8% micro 3/4 step 548/584 epoch 7 elapsed 3286s ETA 3m35s
+[heartbeat] train 94.0% micro 3/4 step 549/584 epoch 7 elapsed 3291s ETA 3m29s
+step 550 epoch 7 loss 3.67375 lr 2.36e-05
+[heartbeat] train 94.2% micro 2/4 step 550/584 epoch 7 elapsed 3296s ETA 3m23s
+[heartbeat] train 94.3% micro 2/4 step 551/584 epoch 7 elapsed 3301s ETA 3m17s
+[heartbeat] train 94.5% micro 1/4 step 552/584 epoch 7 elapsed 3306s ETA 3m11s
+[heartbeat] train 94.7% micro 1/4 step 553/584 epoch 7 elapsed 3311s ETA 3m05s
+[heartbeat] train 94.7% micro 4/4 step 553/584 epoch 7 elapsed 3316s ETA 3m05s
+[heartbeat] train 94.9% micro 4/4 step 554/584 epoch 7 elapsed 3321s ETA 2m59s
+[heartbeat] train 95.0% micro 3/4 step 555/584 epoch 7 elapsed 3326s ETA 2m53s
+[heartbeat] train 95.2% micro 3/4 step 556/584 epoch 7 elapsed 3331s ETA 2m47s
+[heartbeat] train 95.4% micro 2/4 step 557/584 epoch 7 elapsed 3336s ETA 2m41s
+[heartbeat] train 95.5% micro 2/4 step 558/584 epoch 7 elapsed 3341s ETA 2m35s
+[heartbeat] train 95.7% micro 1/4 step 559/584 epoch 7 elapsed 3346s ETA 2m29s
+[heartbeat] train 95.9% micro 1/4 step 560/584 epoch 7 elapsed 3351s ETA 2m23s
+[heartbeat] train 95.9% micro 4/4 step 560/584 epoch 7 elapsed 3356s ETA 2m23s
+[heartbeat] train 96.1% micro 4/4 step 561/584 epoch 7 elapsed 3361s ETA 2m17s
+[heartbeat] train 96.2% micro 3/4 step 562/584 epoch 7 elapsed 3366s ETA 2m11s
+[heartbeat] train 96.4% micro 3/4 step 563/584 epoch 7 elapsed 3371s ETA 2m05s
+[heartbeat] train 96.6% micro 2/4 step 564/584 epoch 7 elapsed 3376s ETA 1m59s
+[heartbeat] train 96.7% micro 2/4 step 565/584 epoch 7 elapsed 3381s ETA 1m53s
+[heartbeat] train 96.9% micro 1/4 step 566/584 epoch 7 elapsed 3386s ETA 1m47s
+[heartbeat] train 97.1% micro 1/4 step 567/584 epoch 7 elapsed 3391s ETA 1m41s
+[heartbeat] train 97.1% micro 4/4 step 567/584 epoch 7 elapsed 3396s ETA 1m41s
+[heartbeat] train 97.3% micro 4/4 step 568/584 epoch 7 elapsed 3401s ETA 1m35s
+[heartbeat] train 97.4% micro 3/4 step 569/584 epoch 7 elapsed 3406s ETA 1m29s
+[heartbeat] train 97.6% micro 3/4 step 570/584 epoch 7 elapsed 3411s ETA 1m23s
+[heartbeat] train 97.8% micro 2/4 step 571/584 epoch 7 elapsed 3416s ETA 1m17s
+[heartbeat] train 97.9% micro 2/4 step 572/584 epoch 7 elapsed 3421s ETA 1m11s
+[heartbeat] train 98.1% micro 1/4 step 573/584 epoch 7 elapsed 3426s ETA 1m05s
+[heartbeat] train 98.3% micro 1/4 step 574/584 epoch 7 elapsed 3431s ETA 0m59s
+[heartbeat] train 98.3% micro 4/4 step 574/584 epoch 7 elapsed 3436s ETA 0m59s
+step 575 epoch 7 loss 3.63833 lr 2.03e-05
+[heartbeat] train 98.5% micro 4/4 step 575/584 epoch 7 elapsed 3441s ETA 0m53s
+[heartbeat] train 98.6% micro 3/4 step 576/584 epoch 7 elapsed 3446s ETA 0m47s
+[heartbeat] train 98.8% micro 3/4 step 577/584 epoch 7 elapsed 3451s ETA 0m41s
+[heartbeat] train 99.0% micro 2/4 step 578/584 epoch 7 elapsed 3456s ETA 0m35s
+[heartbeat] train 99.1% micro 2/4 step 579/584 epoch 7 elapsed 3461s ETA 0m29s
+[heartbeat] train 99.3% micro 1/4 step 580/584 epoch 7 elapsed 3466s ETA 0m23s
+[heartbeat] train 99.5% micro 1/4 step 581/584 epoch 7 elapsed 3471s ETA 0m17s
+[heartbeat] train 99.5% micro 4/4 step 581/584 epoch 7 elapsed 3476s ETA 0m17s
+[heartbeat] train 99.7% micro 3/4 step 582/584 epoch 7 elapsed 3481s ETA 0m11s
+[heartbeat] train 99.8% micro 3/4 step 583/584 epoch 7 elapsed 3486s ETA 0m05s
+[heartbeat] train 100.0% step 584/584 epoch 7 loss 3.7153 elapsed 3489s ETA 0m00s
+[heartbeat] eval 3.3% blocks 8/242 elapsed 0s ETA 0m00s
+[heartbeat] eval 33.1% blocks 80/242 elapsed 5s ETA 0m10s
+[heartbeat] train 100.0% step 584/584 epoch 7 loss 3.7153 elapsed 3496s ETA 0m00s
+[heartbeat] eval 62.8% blocks 152/242 elapsed 10s ETA 0m06s
+[heartbeat] train 100.0% step 584/584 epoch 7 loss 3.7153 elapsed 3501s ETA 0m00s
+[heartbeat] eval 92.6% blocks 224/242 elapsed 15s ETA 0m01s
+[heartbeat] train 100.0% step 584/584 epoch 7 loss 3.7153 elapsed 3506s ETA 0m00s
+[heartbeat] eval 100.0% blocks 242/242 elapsed 17s ETA 0m00s
+epoch 8 val loss 3.84757 (ppl 46.8789)
+saved best
+TRAIN done: completed, steps 584, best val loss 3.84757
+training stopped: completed
+=== test eval ===
+[heartbeat] eval 0.4% blocks 1/277 elapsed 0s ETA 0m00s
+[heartbeat] eval 27.4% blocks 76/277 elapsed 5s ETA 0m13s
+[heartbeat] eval 54.5% blocks 151/277 elapsed 10s ETA 0m08s
+[heartbeat] eval 81.6% blocks 226/277 elapsed 15s ETA 0m03s
+[heartbeat] eval 100.0% blocks 277/277 elapsed 18s ETA 0m00s
+test mean nll 3.85428 perplexity 47.1945 tokens 283371
+perplexity 47.1945
+exit 0

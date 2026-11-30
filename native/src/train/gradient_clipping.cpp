@@ -29,6 +29,9 @@ void clip_gradients_by_global_norm(std::vector<mx::array>& gradients, float max_
   if (global_norm == 0.0f || global_norm <= max_norm) {
     return;
   }
+  // PyTorch's clip_grad_norm_ divides by (norm + 1e-6). Leaving the 1e-6 out
+  // changes the scale by under 1e-6 relative once the norm exceeds max_norm >= 1e-1,
+  // below float32 noise, and keeps the exact-threshold case exact.
   const float scale = max_norm / global_norm;
   for (mx::array& gradient : gradients) {
     gradient = mx::multiply(gradient, mx::array(scale), stream);

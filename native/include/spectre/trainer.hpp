@@ -55,8 +55,10 @@ struct TrainingReport {
   std::string stop_reason;
 };
 
-// Sets the default device from the config before loading weights. Dropout is
-// the configured rate on every training step, including the first epoch.
+// Applies the compute section (default device and matmul precision) before
+// loading weights. Dropout is the configured rate on every training step,
+// including the first epoch. The latest checkpoint is written after an epoch's
+// validation, so resuming from it never skips that validation.
 TrainingReport run_training(const ExperimentConfig& experiment, std::ostream& output);
 
 }  // namespace spectre

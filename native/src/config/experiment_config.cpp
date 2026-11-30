@@ -284,15 +284,10 @@ void check_spectre_section(const ExperimentConfig& experiment) {
   }
 }
 
-const char* missing_section_message(const char* section_name) {
-  return section_name;
-}
-
 template <typename section_type>
 const section_type& require_section(const std::optional<section_type>& section, const char* section_name) {
   if (!section) {
-    throw std::invalid_argument(std::string("config is missing the ") + missing_section_message(section_name) +
-                                " section");
+    throw std::invalid_argument(std::string("config is missing the ") + section_name + " section");
   }
   return *section;
 }

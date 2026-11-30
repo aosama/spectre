@@ -24,8 +24,9 @@ PerplexityMeasurement measure_perplexity(const Gpt2ModelSpec& spec, const NamedP
                                          const mlx::core::array& token_blocks, int micro_batch, std::ostream& output,
                                          mlx::core::StreamOrDevice stream = {});
 
-// Loads the config's weights (a checkpoint, or Hugging Face weights, transplanted
-// when the mixer is SPECTRE) and measures the requested split.
+// Applies the compute section (device and matmul precision), loads the config's
+// weights (a checkpoint, or Hugging Face weights, transplanted when the mixer is
+// SPECTRE) and measures the requested split.
 PerplexityMeasurement run_evaluation(const ExperimentConfig& experiment, std::ostream& output);
 
 }  // namespace spectre

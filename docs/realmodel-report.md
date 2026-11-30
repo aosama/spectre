@@ -78,3 +78,14 @@ Soft expectation: after training, higher bin-std (more spectrally
 selective) and higher pairwise distance (more input-discriminative).
 
 **Overall: FAIL (ratio 1.620)**
+
+## C++/MLX port (Issue #5, T3.2 and T3.5)
+
+Same data, same blocks and the same recipe, run by `native/` on the Apple GPU through MLX with full float32 matmul (`compute.matmul_precision: float32`). Everything above this section was produced by the Python reference.
+
+| model | PPL (test) | ratio vs baseline | target | verdict |
+| --- | --- | --- | --- | --- |
+| GPT-2 small baseline, C++ | 30.3261 | 1.000 | 30.33 +/- 0.05 | PASS |
+| SPECTRE R5 legacy, frozen backbone, C++, 8 epochs | 47.1945 | 1.556 | 49.13 +/- 5% | PASS (-3.9%) |
+
+R5 in C++: 584 steps (73 per epoch, effective batch 32), 58 min on GPU, best validation loss 3.8476 (ppl 46.88) at the last epoch, against 3.8837 in Python. The run log is `runs/native-r5-legacy-acceptance.log`. The likely cause of the lower loss is the documented T3.4 difference: the C++ trainer applies the configured dropout from epoch 0, while the Python trainer ran its first epoch in eval mode. The port reproduces the result within tolerance; it does not make SPECTRE competitive (still 1.56x the softmax baseline).
