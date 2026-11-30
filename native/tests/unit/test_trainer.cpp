@@ -6,22 +6,23 @@
 
 #include "mlx_test_support.hpp"
 #include "scoped_temp_path.hpp"
-#include "spectre/checkpoint.hpp"
-#include "spectre/trainer.hpp"
+#include "mixbench/checkpoint.hpp"
+#include "mixbench/softmax_attention/softmax_attention.hpp"
+#include "mixbench/trainer.hpp"
 #include "tiny_gpt2.hpp"
 
 namespace mx = mlx::core;
-namespace support = spectre::testing;
+namespace support = mixbench::testing;
 
 namespace {
 
 class TrainerStepTest : public support::DeviceTest {};
 
-spectre::OptimizerStepRequest step_request(const spectre::ImportedGpt2& imported, float learning_rate,
+mixbench::OptimizerStepRequest step_request(const mixbench::ImportedGpt2& imported, float learning_rate,
                                            int adam_step_index) {
-  spectre::OptimizerStepRequest request;
+  mixbench::OptimizerStepRequest request;
   request.spec.architecture = imported.architecture;
-  request.spec.mixer = spectre::Gpt2MixerKind::SoftmaxAttention;
+  request.spec.mixer = std::make_shared<mixbench::softmax_attention::SoftmaxAttentionMixer>();
   request.learning_rate = learning_rate;
   request.weight_decay = 0.05f;
   request.gradient_clip_norm = 1.0f;
@@ -29,13 +30,13 @@ spectre::OptimizerStepRequest step_request(const spectre::ImportedGpt2& imported
   return request;
 }
 
-void run_steps(spectre::NamedParameters& parameters, spectre::OptimizerMoments& moments,
-               const std::vector<mx::array>& token_batches, const spectre::ImportedGpt2& imported,
+void run_steps(mixbench::NamedParameters& parameters, mixbench::OptimizerMoments& moments,
+               const std::vector<mx::array>& token_batches, const mixbench::ImportedGpt2& imported,
                const std::vector<float>& learning_rates, int first_adam_step_index, const mx::Device& device) {
   for (std::size_t step_offset = 0; step_offset < learning_rates.size(); ++step_offset) {
-    const spectre::OptimizerStepRequest request =
+    const mixbench::OptimizerStepRequest request =
         step_request(imported, learning_rates[step_offset], first_adam_step_index + static_cast<int>(step_offset));
-    spectre::one_optimizer_step(parameters, moments, token_batches, request, {}, device);
+    mixbench::one_optimizer_step(parameters, moments, token_batches, request, {}, device);
   }
 }
 
@@ -50,12 +51,12 @@ void expect_same_floats(const std::vector<float>& actual, const std::vector<floa
 
 TEST_P(TrainerStepTest, should_reject_an_optimizer_step_with_no_micro_batches) {
   const support::TinyGpt2Shape shape;
-  spectre::ImportedGpt2 imported =
-      spectre::import_hugging_face_gpt2(support::make_tiny_hugging_face_weights(shape, 2, GetParam()), shape.head_count,
+  mixbench::ImportedGpt2 imported =
+      mixbench::import_hugging_face_gpt2(support::make_tiny_hugging_face_weights(shape, 2, GetParam()), shape.head_count,
                                         GetParam());
-  spectre::OptimizerMoments moments;
+  mixbench::OptimizerMoments moments;
   try {
-    spectre::one_optimizer_step(imported.parameters, moments, {}, step_request(imported, 1e-3f, 1), {}, GetParam());
+    mixbench::one_optimizer_step(imported.parameters, moments, {}, step_request(imported, 1e-3f, 1), {}, GetParam());
     FAIL() << "a step with nothing to average has no gradient";
   } catch (const std::invalid_argument& error) {
     EXPECT_NE(std::string(error.what()).find("micro-batch"), std::string::npos);
@@ -64,28 +65,28 @@ TEST_P(TrainerStepTest, should_reject_an_optimizer_step_with_no_micro_batches) {
 
 TEST_P(TrainerStepTest, should_resume_from_a_checkpoint_and_match_an_uninterrupted_run) {
   const support::TinyGpt2Shape shape;
-  const spectre::ImportedGpt2 imported =
-      spectre::import_hugging_face_gpt2(support::make_tiny_hugging_face_weights(shape, 6, GetParam()), shape.head_count,
+  const mixbench::ImportedGpt2 imported =
+      mixbench::import_hugging_face_gpt2(support::make_tiny_hugging_face_weights(shape, 6, GetParam()), shape.head_count,
                                         GetParam());
   const std::vector<mx::array> token_batches = {
       support::tiny_token_batch(2, 4, shape.vocabulary_size, 8, GetParam())};
   const std::vector<float> learning_rates = {1.0e-3f, 2.0e-3f, 5.0e-4f};
 
-  spectre::NamedParameters uninterrupted = imported.parameters;
-  spectre::OptimizerMoments uninterrupted_moments;
+  mixbench::NamedParameters uninterrupted = imported.parameters;
+  mixbench::OptimizerMoments uninterrupted_moments;
   run_steps(uninterrupted, uninterrupted_moments, token_batches, imported, learning_rates, 1, GetParam());
 
-  spectre::NamedParameters resumed = imported.parameters;
-  spectre::OptimizerMoments resumed_moments;
+  mixbench::NamedParameters resumed = imported.parameters;
+  mixbench::OptimizerMoments resumed_moments;
   run_steps(resumed, resumed_moments, token_batches, imported, {learning_rates[0]}, 1, GetParam());
-  const support::ScopedTempPath checkpoint_file("spectre_trainer_resume.safetensors");
-  spectre::TrainingCheckpoint checkpoint;
+  const support::ScopedTempPath checkpoint_file("mixbench_trainer_resume.safetensors");
+  mixbench::TrainingCheckpoint checkpoint;
   checkpoint.parameters = resumed;
   checkpoint.moments = resumed_moments;
   checkpoint.completed_steps = 1;
   checkpoint.run_name = "resume";
-  spectre::save_training_checkpoint(checkpoint_file.path(), checkpoint);
-  const spectre::TrainingCheckpoint loaded = spectre::load_training_checkpoint(checkpoint_file.path());
+  mixbench::save_training_checkpoint(checkpoint_file.path(), checkpoint);
+  const mixbench::TrainingCheckpoint loaded = mixbench::load_training_checkpoint(checkpoint_file.path());
   resumed = loaded.parameters;
   resumed_moments = loaded.moments;
   run_steps(resumed, resumed_moments, token_batches, imported, {learning_rates[1], learning_rates[2]}, 2, GetParam());
@@ -115,4 +116,4 @@ TEST_P(TrainerStepTest, should_resume_from_a_checkpoint_and_match_an_uninterrupt
             support::to_host_floats(imported.parameters.at("token_embedding.weight")));
 }
 
-SPECTRE_INSTANTIATE_DEVICE_TESTS(TrainerStepTest);
+MIXBENCH_INSTANTIATE_DEVICE_TESTS(TrainerStepTest);

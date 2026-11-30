@@ -1,4 +1,4 @@
-#include "spectre/checkpoint.hpp"
+#include "mixbench/checkpoint.hpp"
 
 #include <cstdio>
 #include <stdexcept>
@@ -8,7 +8,7 @@
 
 namespace mx = mlx::core;
 
-namespace spectre {
+namespace mixbench {
 
 namespace {
 
@@ -149,4 +149,4 @@ TrainingCheckpoint load_training_checkpoint(const std::filesystem::path& checkpo
   return checkpoint;
 }
 
-}  // namespace spectre
+}  // namespace mixbench

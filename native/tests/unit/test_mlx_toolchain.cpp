@@ -1,5 +1,5 @@
 // Deliberately has no production counterpart: it proves the MLX install links and
-// runs on both devices before any SPECTRE code depends on it. The FFT round trip
+// runs on both devices before any mixer depends on it. The FFT round trip
 // is the primitive every later ticket builds on.
 #include <gtest/gtest.h>
 
@@ -11,11 +11,11 @@ namespace mx = mlx::core;
 
 namespace {
 
-class MlxToolchain : public spectre::testing::DeviceTest {};
+class MlxToolchain : public mixbench::testing::DeviceTest {};
 
 }  // namespace
 
-SPECTRE_INSTANTIATE_DEVICE_TESTS(MlxToolchain);
+MIXBENCH_INSTANTIATE_DEVICE_TESTS(MlxToolchain);
 
 TEST_P(MlxToolchain, should_round_trip_a_real_signal_through_rfft_and_irfft) {
   const mx::Device device = GetParam();

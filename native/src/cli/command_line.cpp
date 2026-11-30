@@ -1,8 +1,8 @@
-#include "spectre/command_line.hpp"
+#include "mixbench/command_line.hpp"
 
 #include <string>
 
-namespace spectre {
+namespace mixbench {
 
 std::optional<ExperimentConfig> load_experiment_from_command(int argument_count, char** arguments,
                                                              std::ostream& usage_error) {
@@ -14,4 +14,4 @@ std::optional<ExperimentConfig> load_experiment_from_command(int argument_count,
   return load_experiment_config(arguments[2]);
 }
 
-}  // namespace spectre
+}  // namespace mixbench

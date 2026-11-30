@@ -1,4 +1,4 @@
-#include "spectre/trainer.hpp"
+#include "mixbench/trainer.hpp"
 
 #include <atomic>
 #include <chrono>
@@ -14,16 +14,16 @@
 #include <utility>
 #include <vector>
 
-#include "spectre/gradient_clipping.hpp"
-#include "spectre/lr_schedule.hpp"
-#include "spectre/model_assembly.hpp"
-#include "spectre/parameter_roles.hpp"
-#include "spectre/perplexity.hpp"
-#include "spectre/token_blocks.hpp"
+#include "mixbench/gradient_clipping.hpp"
+#include "mixbench/lr_schedule.hpp"
+#include "mixbench/model_assembly.hpp"
+#include "mixbench/parameter_roles.hpp"
+#include "mixbench/perplexity.hpp"
+#include "mixbench/token_blocks.hpp"
 
 namespace mx = mlx::core;
 
-namespace spectre {
+namespace mixbench {
 
 namespace {
 
@@ -277,13 +277,14 @@ TrainingRun prepare_training_run(const ExperimentConfig& experiment, const Train
                                  std::ostream& output) {
   TrainingRun run;
   run.device = device_of(experiment);
-  run.model = load_gpt2_for_mixer(experiment, training.mixer, training.chunk0_initialization, run.device);
+  const std::shared_ptr<const TokenMixer> mixer = mixer_for_experiment(experiment, training.mixer_name);
+  run.model = load_gpt2_with_mixer(experiment, *mixer, run.device);
   if (training.resume) {
     restore_resume(training, run, output);
     // Re-reading the shapes also rejects a checkpoint whose tensors do not form a GPT-2.
     run.model.architecture = read_gpt2_architecture(run.model.parameters, run.model.architecture.head_count);
   }
-  run.spec = gpt2_spec_for_mixer(run.model.architecture, experiment, training.mixer);
+  run.spec = Gpt2ModelSpec{run.model.architecture, mixer};
   return run;
 }
 
@@ -434,4 +435,4 @@ TrainingReport run_training(const ExperimentConfig& experiment, std::ostream& ou
   return TrainingReport{run.completed_steps, run.best_validation_loss, stop_reason};
 }
 
-}  // namespace spectre
+}  // namespace mixbench

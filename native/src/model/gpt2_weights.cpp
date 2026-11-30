@@ -1,4 +1,4 @@
-#include "spectre/gpt2_model.hpp"
+#include "mixbench/gpt2_weights.hpp"
 
 #include <cctype>
 #include <stdexcept>
@@ -7,7 +7,7 @@
 
 namespace mx = mlx::core;
 
-namespace spectre {
+namespace mixbench {
 
 namespace {
 
@@ -206,4 +206,4 @@ ImportedGpt2 import_hugging_face_gpt2(const NamedParameters& hugging_face_weight
   return imported;
 }
 
-}  // namespace spectre
+}  // namespace mixbench

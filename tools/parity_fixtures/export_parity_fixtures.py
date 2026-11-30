@@ -51,7 +51,7 @@ SEQUENCE_LENGTHS = (64, 48)  # n == n_fft, and n < n_fft (3 chunks of 16: exerci
 LAYOUTS = ("legacy", "r10", "r11")
 GATES = ("allpass", "random")
 MAX_TOTAL_BYTES = 2 * 1024 * 1024
-DEFAULT_OUTPUT_DIRECTORY = Path(__file__).resolve().parents[2] / "native" / "tests" / "fixtures"
+DEFAULT_OUTPUT_DIRECTORY = Path(__file__).resolve().parents[2] / "native" / "methods" / "spectre" / "tests" / "fixtures"
 PROGRESS_INTERVAL_SECONDS = 5.0
 
 

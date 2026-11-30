@@ -1,4 +1,4 @@
-#include "spectre/parameter_initializers.hpp"
+#include "mixbench/parameter_initializers.hpp"
 
 #include <cmath>
 #include <stdexcept>
@@ -6,7 +6,7 @@
 
 namespace mx = mlx::core;
 
-namespace spectre {
+namespace mixbench {
 
 mx::array fan_in_uniform(const mx::Shape& shape, int fan_in, unsigned seed, mx::StreamOrDevice stream) {
   if (fan_in < 1) {
@@ -24,4 +24,4 @@ mx::array xavier_uniform(const mx::Shape& shape, int fan_in, int fan_out, unsign
   return mx::random::uniform(-bound, bound, shape, mx::float32, mx::random::key(seed), stream);
 }
 
-}  // namespace spectre
+}  // namespace mixbench

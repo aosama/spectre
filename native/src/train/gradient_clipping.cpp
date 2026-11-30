@@ -1,4 +1,4 @@
-#include "spectre/gradient_clipping.hpp"
+#include "mixbench/gradient_clipping.hpp"
 
 #include <cmath>
 #include <stdexcept>
@@ -6,7 +6,7 @@
 
 namespace mx = mlx::core;
 
-namespace spectre {
+namespace mixbench {
 
 void clip_gradients_by_global_norm(std::vector<mx::array>& gradients, float max_norm, mx::StreamOrDevice stream) {
   if (!(max_norm > 0.0f)) {
@@ -38,4 +38,4 @@ void clip_gradients_by_global_norm(std::vector<mx::array>& gradients, float max_
   }
 }
 
-}  // namespace spectre
+}  // namespace mixbench

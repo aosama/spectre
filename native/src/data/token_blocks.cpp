@@ -1,4 +1,4 @@
-#include "spectre/token_blocks.hpp"
+#include "mixbench/token_blocks.hpp"
 
 #include <algorithm>
 #include <numeric>
@@ -6,11 +6,11 @@
 #include <stdexcept>
 #include <string>
 
-#include "spectre/parameter_io.hpp"
+#include "mixbench/parameter_io.hpp"
 
 namespace mx = mlx::core;
 
-namespace spectre {
+namespace mixbench {
 
 namespace {
 
@@ -106,4 +106,4 @@ mlx::core::array gather_token_blocks(const mx::array& token_blocks, const std::v
   return mx::take(token_blocks, indices, 0, stream);
 }
 
-}  // namespace spectre
+}  // namespace mixbench

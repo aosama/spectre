@@ -1,10 +1,10 @@
-#include "spectre/lr_schedule.hpp"
+#include "mixbench/lr_schedule.hpp"
 
 #include <cmath>
 #include <stdexcept>
 #include <string>
 
-namespace spectre {
+namespace mixbench {
 
 double learning_rate_at_step(int step_index, int total_steps, const LearningRateSchedule& schedule) {
   if (step_index < 0) {
@@ -27,4 +27,4 @@ double learning_rate_at_step(int step_index, int total_steps, const LearningRate
   return schedule.floor + 0.5 * (schedule.peak - schedule.floor) * (1.0 + std::cos(M_PI * progress));
 }
 
-}  // namespace spectre
+}  // namespace mixbench

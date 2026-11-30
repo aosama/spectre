@@ -1,17 +1,15 @@
-#include "spectre/gpt2_model.hpp"
+#include "mixbench/gpt2_model.hpp"
 
 #include <stdexcept>
 #include <string>
 
-#include "spectre/activations.hpp"
-#include "spectre/affine.hpp"
-#include "spectre/dropout.hpp"
-#include "spectre/spectre_layer.hpp"
-#include "spectre/token_mixer.hpp"
+#include "mixbench/activations.hpp"
+#include "mixbench/affine.hpp"
+#include "mixbench/dropout.hpp"
 
 namespace mx = mlx::core;
 
-namespace spectre {
+namespace mixbench {
 
 namespace {
 
@@ -52,29 +50,6 @@ mx::array embed_tokens(const Gpt2Architecture& architecture, const NamedParamete
   return apply_dropout(hidden_states, options.embedding_dropout_probability, options.is_training, stream);
 }
 
-mx::array mix_normalized(const Gpt2ModelSpec& spec, const NamedParameters& parameters, int layer_index,
-                         const mx::array& normalized, const Gpt2ForwardOptions& options, mx::StreamOrDevice stream) {
-  const int d_model = spec.architecture.d_model;
-  if (spec.mixer == Gpt2MixerKind::SoftmaxAttention) {
-    return softmax_causal_attention(require_parameter(parameters, block_parameter_name(layer_index, "mixer.qkv_weight"),
-                                                      {d_model, 3 * d_model}),
-                                    require_parameter(parameters, block_parameter_name(layer_index, "mixer.qkv_bias"),
-                                                      {3 * d_model}),
-                                    require_parameter(parameters, block_parameter_name(layer_index, "mixer.output_weight"),
-                                                      {d_model, d_model}),
-                                    require_parameter(parameters, block_parameter_name(layer_index, "mixer.output_bias"),
-                                                      {d_model}),
-                                    normalized, spec.architecture.head_count, options.attention_dropout_probability,
-                                    options.is_training, stream);
-  }
-  if (options.attention_dropout_probability != 0.0f) {
-    throw std::invalid_argument("the SPECTRE mixer has no attention weights to drop");
-  }
-  const SpectreLayerParameters mixer = spectre_layer_parameters_from_named(
-      parameters, block_parameter_name(layer_index, "mixer."), spec.spectre_layer);
-  return spectre_layer_forward(spec.spectre_layer, mixer, normalized, stream);
-}
-
 mx::array project_mlp(const Gpt2Architecture& architecture, const NamedParameters& parameters, int layer_index,
                       const mx::array& normalized, const Gpt2ForwardOptions& options, mx::StreamOrDevice stream) {
   const int d_model = architecture.d_model;
@@ -96,12 +71,9 @@ mx::array run_block(const Gpt2ModelSpec& spec, const NamedParameters& parameters
   const mx::array first_normalized = layer_norm(
       hidden_states, require_parameter(parameters, block_parameter_name(layer_index, "ln_1.weight"), {d_model}),
       require_parameter(parameters, block_parameter_name(layer_index, "ln_1.bias"), {d_model}), stream);
-  mx::array mixed = mix_normalized(spec, parameters, layer_index, first_normalized, options, stream);
-  // GPT-2 drops the attention residual. SPECTRE replaces the whole attention
-  // module and does not: the Python transplant returns the mixer output as-is.
-  if (spec.mixer == Gpt2MixerKind::SoftmaxAttention) {
-    mixed = apply_dropout(mixed, options.residual_dropout_probability, options.is_training, stream);
-  }
+  // The mixer applies its own output dropout, if any: GPT-2 drops the attention
+  // residual, while the SPECTRE transplant (like the Python one) does not.
+  const mx::array mixed = spec.mixer->mix(parameters, layer_index, spec.architecture, first_normalized, options, stream);
   const mx::array after_mixer = mx::add(hidden_states, mixed, stream);
   const mx::array second_normalized = layer_norm(
       after_mixer, require_parameter(parameters, block_parameter_name(layer_index, "ln_2.weight"), {d_model}),
@@ -110,16 +82,21 @@ mx::array run_block(const Gpt2ModelSpec& spec, const NamedParameters& parameters
                  stream);
 }
 
+void validate_mixer(const Gpt2ModelSpec& spec, const Gpt2ForwardOptions& options) {
+  if (!spec.mixer) {
+    throw std::invalid_argument("the model spec has no token mixer");
+  }
+  if (options.attention_dropout_probability != 0.0f && !spec.mixer->supports_attention_dropout()) {
+    throw std::invalid_argument("the " + spec.mixer->name() + " mixer has no attention weights to drop");
+  }
+}
+
 }  // namespace
 
 mx::array gpt2_logits(const Gpt2ModelSpec& spec, const NamedParameters& parameters, const mx::array& token_ids,
                       const Gpt2ForwardOptions& options, mx::StreamOrDevice stream) {
   validate_token_ids(token_ids, spec.architecture);
-  if (spec.mixer == Gpt2MixerKind::Spectre &&
-      (spec.spectre_layer.d_model != spec.architecture.d_model ||
-       spec.spectre_layer.head_count != spec.architecture.head_count)) {
-    throw std::invalid_argument("spectre_layer d_model and head_count must match the GPT-2 architecture");
-  }
+  validate_mixer(spec, options);
   mx::array hidden_states = embed_tokens(spec.architecture, parameters, token_ids, options, stream);
   for (int layer_index = 0; layer_index < spec.architecture.layer_count; ++layer_index) {
     hidden_states = run_block(spec, parameters, layer_index, hidden_states, options, stream);
@@ -150,4 +127,4 @@ mx::array language_model_mean_nll(const Gpt2ModelSpec& spec, const NamedParamete
   return mx::mean(mx::fast::cross_entropy(next_logits, next_tokens, stream), stream);
 }
 
-}  // namespace spectre
+}  // namespace mixbench

@@ -6,9 +6,9 @@
 #include <vector>
 
 #include "mlx_test_support.hpp"
-#include "spectre/gpt2_model.hpp"
+#include "mixbench/gpt2_model.hpp"
 
-namespace spectre::testing {
+namespace mixbench::testing {
 
 struct TinyGpt2Shape {
   int vocabulary_size = 16;
@@ -66,4 +66,4 @@ inline mx::array tiny_token_batch(int batch_size, int sequence_length, int vocab
   return mx::copy(mx::array(token_ids.begin(), {batch_size, sequence_length}, mx::int32), device);
 }
 
-}  // namespace spectre::testing
+}  // namespace mixbench::testing

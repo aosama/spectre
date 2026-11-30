@@ -5,14 +5,14 @@
 #include <gtest/gtest.h>
 #include <mlx/mlx.h>
 
-#include "spectre/matmul_precision.hpp"
+#include "mixbench/matmul_precision.hpp"
 
 #include <cmath>
 #include <random>
 #include <string>
 #include <vector>
 
-namespace spectre::testing {
+namespace mixbench::testing {
 
 namespace mx = mlx::core;
 
@@ -25,18 +25,18 @@ class DeviceTest : public ::testing::TestWithParam<mx::Device> {
  protected:
   void SetUp() override {
     previous_default_device_ = mx::default_device();
-    previous_matmul_precision_ = spectre::current_matmul_precision();
+    previous_matmul_precision_ = mixbench::current_matmul_precision();
     mx::set_default_device(GetParam());
-    spectre::apply_matmul_precision(spectre::MatmulPrecision::Float32);
+    mixbench::apply_matmul_precision(mixbench::MatmulPrecision::Float32);
   }
   void TearDown() override {
     mx::set_default_device(previous_default_device_);
-    spectre::apply_matmul_precision(previous_matmul_precision_);
+    mixbench::apply_matmul_precision(previous_matmul_precision_);
   }
 
  private:
   mx::Device previous_default_device_ = mx::default_device();
-  spectre::MatmulPrecision previous_matmul_precision_ = spectre::MatmulPrecision::Float32;
+  mixbench::MatmulPrecision previous_matmul_precision_ = mixbench::MatmulPrecision::Float32;
 };
 
 inline std::string device_test_suffix(const ::testing::TestParamInfo<mx::Device>& device_info) {
@@ -44,11 +44,11 @@ inline std::string device_test_suffix(const ::testing::TestParamInfo<mx::Device>
 }
 
 // Test names end in /cpu or /gpu so CI can drop the GPU variants with one filter.
-#define SPECTRE_INSTANTIATE_DEVICE_TESTS(suite_name)                                           \
+#define MIXBENCH_INSTANTIATE_DEVICE_TESTS(suite_name)                                           \
   INSTANTIATE_TEST_SUITE_P(Devices, suite_name,                                                \
                            ::testing::Values(mlx::core::Device(mlx::core::Device::cpu),        \
                                              mlx::core::Device(mlx::core::Device::gpu)),       \
-                           ::spectre::testing::device_test_suffix)
+                           ::mixbench::testing::device_test_suffix)
 
 // Deterministic standard-normal values; float so MLX and the double oracle see identical inputs.
 inline std::vector<float> random_float_values(std::size_t value_count, unsigned seed) {
@@ -106,4 +106,4 @@ inline ::testing::AssertionResult is_close(const std::vector<float>& actual,
          << expected[worst_index] << " (atol " << atol << ", rtol " << rtol << ")";
 }
 
-}  // namespace spectre::testing
+}  // namespace mixbench::testing

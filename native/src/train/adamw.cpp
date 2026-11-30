@@ -1,4 +1,4 @@
-#include "spectre/adamw.hpp"
+#include "mixbench/adamw.hpp"
 
 #include <cmath>
 #include <stdexcept>
@@ -6,7 +6,7 @@
 
 namespace mx = mlx::core;
 
-namespace spectre {
+namespace mixbench {
 
 namespace {
 
@@ -60,4 +60,4 @@ mx::array adamw_update(const mx::array& parameter, const mx::array& gradient, Ad
   return mx::subtract(decayed, adam_step, stream);
 }
 
-}  // namespace spectre
+}  // namespace mixbench

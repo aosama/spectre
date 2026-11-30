@@ -1,4 +1,4 @@
-#include "spectre/perplexity.hpp"
+#include "mixbench/perplexity.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -7,13 +7,13 @@
 #include <string>
 #include <vector>
 
-#include "spectre/checkpoint.hpp"
-#include "spectre/model_assembly.hpp"
-#include "spectre/progress_reporter.hpp"
+#include "mixbench/checkpoint.hpp"
+#include "mixbench/model_assembly.hpp"
+#include "mixbench/progress_reporter.hpp"
 
 namespace mx = mlx::core;
 
-namespace spectre {
+namespace mixbench {
 
 namespace {
 
@@ -53,9 +53,9 @@ double next_token_negative_log_likelihood(const Gpt2ModelSpec& spec, const Named
 }
 
 ImportedGpt2 load_evaluation_model(const ExperimentConfig& experiment, const EvaluationConfig& evaluation,
-                                   mx::StreamOrDevice stream) {
+                                   const TokenMixer& mixer, mx::StreamOrDevice stream) {
   if (evaluation.checkpoint_path.empty()) {
-    return load_gpt2_for_mixer(experiment, evaluation.mixer, /*chunk0_initialization=*/false, stream);
+    return load_gpt2_with_mixer(experiment, mixer, stream);
   }
   TrainingCheckpoint checkpoint = load_training_checkpoint(evaluation.checkpoint_path);
   ImportedGpt2 loaded;
@@ -108,8 +108,9 @@ PerplexityMeasurement run_evaluation(const ExperimentConfig& experiment, std::os
   const mx::Device device = device_of(experiment);
   const EvaluationConfig& evaluation = require_evaluation(experiment);
   const TokenBlocks blocks = load_token_blocks(require_token_data(experiment).tokens_path);
-  const ImportedGpt2 imported = load_evaluation_model(experiment, evaluation, device);
-  const Gpt2ModelSpec spec = gpt2_spec_for_mixer(imported.architecture, experiment, evaluation.mixer);
+  const std::shared_ptr<const TokenMixer> mixer = mixer_for_experiment(experiment, evaluation.mixer_name);
+  const ImportedGpt2 imported = load_evaluation_model(experiment, evaluation, *mixer, device);
+  const Gpt2ModelSpec spec{imported.architecture, mixer};
   const PerplexityMeasurement measurement = measure_perplexity(
       spec, imported.parameters, blocks_for_split(blocks, evaluation.split), evaluation.micro_batch, output, device);
   std::ostringstream summary_line;
@@ -119,4 +120,4 @@ PerplexityMeasurement run_evaluation(const ExperimentConfig& experiment, std::os
   return measurement;
 }
 
-}  // namespace spectre
+}  // namespace mixbench

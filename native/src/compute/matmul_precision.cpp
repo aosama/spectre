@@ -1,10 +1,10 @@
-#include "spectre/matmul_precision.hpp"
+#include "mixbench/matmul_precision.hpp"
 
 #include <stdexcept>
 
 #include <mlx/config.h>
 
-namespace spectre {
+namespace mixbench {
 
 namespace {
 
@@ -35,4 +35,4 @@ MatmulPrecision current_matmul_precision() {
   return is_tensor_float32_enabled ? MatmulPrecision::TensorFloat32 : MatmulPrecision::Float32;
 }
 
-}  // namespace spectre
+}  // namespace mixbench

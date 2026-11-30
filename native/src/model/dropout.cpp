@@ -1,11 +1,11 @@
-#include "spectre/dropout.hpp"
+#include "mixbench/dropout.hpp"
 
 #include <stdexcept>
 #include <string>
 
 namespace mx = mlx::core;
 
-namespace spectre {
+namespace mixbench {
 
 mx::array apply_dropout(const mx::array& activations, float drop_probability, bool is_training,
                         mx::StreamOrDevice stream) {
@@ -24,4 +24,4 @@ mx::array apply_dropout(const mx::array& activations, float drop_probability, bo
   return mx::multiply(kept, mx::array(1.0f / keep_probability), stream);
 }
 
-}  // namespace spectre
+}  // namespace mixbench

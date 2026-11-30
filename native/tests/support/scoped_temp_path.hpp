@@ -3,7 +3,7 @@
 #include <filesystem>
 #include <string>
 
-namespace spectre::testing {
+namespace mixbench::testing {
 
 // A path in the system temp directory that is removed on scope exit, so a failing
 // assertion cannot leave test files behind.
@@ -41,4 +41,4 @@ class ScopedTempDirectory {
   std::filesystem::path path_;
 };
 
-}  // namespace spectre::testing
+}  // namespace mixbench::testing

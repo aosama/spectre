@@ -6,16 +6,17 @@ gpt2:
   weights_path: weights/gpt2-small.safetensors
 data:
   tokens_path: data/wikitext2-gpt2-tokens.safetensors
-spectre_layer:
-  d_model: 768
-  head_count: 12
-  n_fft: 1024
-  gate_hidden_width: 64
-  causal_chunk_count: 4
-  gate_pooling: causal_prefix_mean
+methods:
+  spectre:
+    d_model: 768
+    head_count: 12
+    n_fft: 1024
+    gate_hidden_width: 64
+    causal_chunk_count: 4
+    gate_pooling: causal_prefix_mean
+    chunk0_initialization: true
 training:
   mixer: spectre
-  chunk0_initialization: true
   cotraining: true
   resume: false
   micro_batch: 8

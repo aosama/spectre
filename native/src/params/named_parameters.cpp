@@ -1,10 +1,10 @@
-#include "spectre/named_parameters.hpp"
+#include "mixbench/named_parameters.hpp"
 
 #include <stdexcept>
 
 namespace mx = mlx::core;
 
-namespace spectre {
+namespace mixbench {
 
 namespace {
 
@@ -42,4 +42,4 @@ void add_with_prefix(NamedParameters& destination, const std::string& prefix, co
   }
 }
 
-}  // namespace spectre
+}  // namespace mixbench

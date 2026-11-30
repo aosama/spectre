@@ -1,8 +1,8 @@
-#include "spectre/parameter_roles.hpp"
+#include "mixbench/parameter_roles.hpp"
 
 #include <stdexcept>
 
-namespace spectre {
+namespace mixbench {
 
 namespace {
 
@@ -55,4 +55,4 @@ std::vector<std::string> trainable_parameter_names(const NamedParameters& parame
   return names;
 }
 
-}  // namespace spectre
+}  // namespace mixbench

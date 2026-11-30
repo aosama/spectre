@@ -1,4 +1,4 @@
-#include "spectre/experiment_config.hpp"
+#include "mixbench/experiment_config.hpp"
 
 #include <array>
 #include <fstream>
@@ -9,21 +9,19 @@
 
 #include <yaml-cpp/yaml.h>
 
-#include "spectre/yaml_config_loader.hpp"
 
-namespace spectre {
+namespace mixbench {
 
 namespace {
 
 constexpr std::array<std::string_view, 6> kTopLevelKeys = {
-    "compute", "gpt2", "data", "spectre_layer", "training", "eval"};
+    "compute", "gpt2", "data", "methods", "training", "eval"};
 
 constexpr std::array<std::string_view, 2> kComputeKeys = {"device", "matmul_precision"};
 constexpr std::array<std::string_view, 2> kGpt2Keys = {"head_count", "weights_path"};
 constexpr std::array<std::string_view, 1> kDataKeys = {"tokens_path"};
-constexpr std::array<std::string_view, 22> kTrainingKeys = {
+constexpr std::array<std::string_view, 21> kTrainingKeys = {
     "mixer",
-    "chunk0_initialization",
     "cotraining",
     "resume",
     "micro_batch",
@@ -148,16 +146,27 @@ float read_dropout(const YAML::Node& section, const char* key_name) {
   return static_cast<float>(drop_probability);
 }
 
-MixerChoice read_mixer(const YAML::Node& section, const char* section_name) {
+// Only presence is checked here: the registry owns the list of mixers, and the
+// shared loader must not need editing when a method is added.
+std::string read_mixer_name(const YAML::Node& section, const char* section_name) {
   const std::string mixer_name = read_text(section, section_name, "mixer");
-  if (mixer_name == "softmax") {
-    return MixerChoice::SoftmaxAttention;
+  if (mixer_name.empty()) {
+    throw std::invalid_argument(std::string(section_name) + " mixer must name a registered mixer");
   }
-  if (mixer_name == "spectre") {
-    return MixerChoice::Spectre;
+  return mixer_name;
+}
+
+// Each `methods.<name>` mapping is kept as YAML text for its method to parse.
+MethodSections read_method_sections(const YAML::Node& document) {
+  const YAML::Node methods_section = require_mapping(document, "methods");
+  MethodSections method_sections;
+  for (const auto& name_and_section : methods_section) {
+    if (!name_and_section.first.IsScalar() || !name_and_section.second.IsMap()) {
+      throw std::invalid_argument("each entry under methods must be a name mapped to that method's settings");
+    }
+    method_sections.emplace(name_and_section.first.Scalar(), YAML::Dump(name_and_section.second));
   }
-  throw std::invalid_argument(std::string(section_name) + " mixer must be 'softmax' or 'spectre', got '" +
-                              mixer_name + "'");
+  return method_sections;
 }
 
 ComputeDeviceKind read_device(const YAML::Node& compute_section) {
@@ -224,8 +233,7 @@ void validate_training_ranges(const TrainingRunConfig& training) {
 TrainingRunConfig read_training(const YAML::Node& section) {
   reject_unknown_keys(section, "training", kTrainingKeys);
   TrainingRunConfig training;
-  training.mixer = read_mixer(section, "training");
-  training.chunk0_initialization = read_bool(section, "training", "chunk0_initialization");
+  training.mixer_name = read_mixer_name(section, "training");
   training.cotraining = read_bool(section, "training", "cotraining");
   training.resume = read_bool(section, "training", "resume");
   training.micro_batch = read_int(section, "training", "micro_batch");
@@ -253,7 +261,7 @@ TrainingRunConfig read_training(const YAML::Node& section) {
 EvaluationConfig read_evaluation(const YAML::Node& section) {
   reject_unknown_keys(section, "eval", kEvalKeys);
   EvaluationConfig evaluation;
-  evaluation.mixer = read_mixer(section, "eval");
+  evaluation.mixer_name = read_mixer_name(section, "eval");
   evaluation.split = read_text(section, "eval", "split");
   evaluation.micro_batch = read_int(section, "eval", "micro_batch");
   evaluation.checkpoint_path = read_text(section, "eval", "checkpoint_path");
@@ -262,26 +270,6 @@ EvaluationConfig read_evaluation(const YAML::Node& section) {
     throw std::invalid_argument("eval split must be train, validation, or test, got '" + evaluation.split + "'");
   }
   return evaluation;
-}
-
-void check_spectre_section(const ExperimentConfig& experiment) {
-  const bool training_needs_spectre = experiment.training && experiment.training->mixer == MixerChoice::Spectre;
-  const bool evaluation_needs_spectre = experiment.evaluation && experiment.evaluation->mixer == MixerChoice::Spectre;
-  if ((training_needs_spectre || evaluation_needs_spectre) && !experiment.spectre_layer) {
-    throw std::invalid_argument("a spectre mixer requires a spectre_layer section");
-  }
-  if (experiment.training && experiment.training->chunk0_initialization) {
-    if (!experiment.spectre_layer || experiment.spectre_layer->causal_chunk_count < 2) {
-      throw std::invalid_argument("chunk0_initialization requires spectre_layer causal_chunk_count >= 2");
-    }
-    if (experiment.training->mixer != MixerChoice::Spectre) {
-      throw std::invalid_argument("chunk0_initialization applies only to the spectre mixer");
-    }
-  }
-  if (experiment.spectre_layer && experiment.gpt2 &&
-      experiment.spectre_layer->head_count != experiment.gpt2->head_count) {
-    throw std::invalid_argument("spectre_layer head_count must match gpt2 head_count");
-  }
 }
 
 template <typename section_type>
@@ -325,8 +313,8 @@ ExperimentConfig parse_experiment_config(const std::string& yaml_text) {
     }
     experiment.token_data = token_data;
   }
-  if (document["spectre_layer"]) {
-    experiment.spectre_layer = parse_spectre_layer_config(yaml_text);
+  if (document["methods"]) {
+    experiment.method_sections = read_method_sections(document);
   }
   if (document["training"]) {
     experiment.training = read_training(require_mapping(document, "training"));
@@ -334,7 +322,6 @@ ExperimentConfig parse_experiment_config(const std::string& yaml_text) {
   if (document["eval"]) {
     experiment.evaluation = read_evaluation(require_mapping(document, "eval"));
   }
-  check_spectre_section(experiment);
   return experiment;
 }
 
@@ -376,4 +363,4 @@ const EvaluationConfig& require_evaluation(const ExperimentConfig& experiment) {
   return require_section(experiment.evaluation, "eval");
 }
 
-}  // namespace spectre
+}  // namespace mixbench

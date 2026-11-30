@@ -8,21 +8,21 @@
 #include <mlx/mlx.h>
 
 #include "mlx_test_support.hpp"
-#include "spectre/matmul_precision.hpp"
+#include "mixbench/matmul_precision.hpp"
 
 namespace {
 
 namespace mx = mlx::core;
-using spectre::testing::DeviceTest;
+using mixbench::testing::DeviceTest;
 
 // Largest |MLX - double reference| over the largest |reference|, for a
 // (rows x inner) @ (inner x columns) product of deterministic normal values.
 double matmul_error_relative_to_peak(int rows, int inner, int columns, const mx::Device& device) {
-  const std::vector<float> left_values = spectre::testing::random_float_values(rows * inner, 11);
-  const std::vector<float> right_values = spectre::testing::random_float_values(inner * columns, 12);
-  const mx::array product = mx::matmul(spectre::testing::to_device_array(left_values, {rows, inner}, device),
-                                       spectre::testing::to_device_array(right_values, {inner, columns}, device), device);
-  const std::vector<float> product_values = spectre::testing::to_host_floats(product);
+  const std::vector<float> left_values = mixbench::testing::random_float_values(rows * inner, 11);
+  const std::vector<float> right_values = mixbench::testing::random_float_values(inner * columns, 12);
+  const mx::array product = mx::matmul(mixbench::testing::to_device_array(left_values, {rows, inner}, device),
+                                       mixbench::testing::to_device_array(right_values, {inner, columns}, device), device);
+  const std::vector<float> product_values = mixbench::testing::to_host_floats(product);
   double peak_magnitude = 0.0;
   double worst_error = 0.0;
   for (int row_index = 0; row_index < rows; ++row_index) {
@@ -42,7 +42,7 @@ double matmul_error_relative_to_peak(int rows, int inner, int columns, const mx:
 class MatmulPrecisionTest : public DeviceTest {};
 
 TEST_P(MatmulPrecisionTest, should_match_a_double_reference_to_float32_accuracy_by_default_in_tests) {
-  EXPECT_EQ(spectre::current_matmul_precision(), spectre::MatmulPrecision::Float32);
+  EXPECT_EQ(mixbench::current_matmul_precision(), mixbench::MatmulPrecision::Float32);
   EXPECT_LT(matmul_error_relative_to_peak(64, 96, 48, GetParam()), 1e-5);
 }
 
@@ -51,16 +51,16 @@ TEST_P(MatmulPrecisionTest, should_stay_float32_accurate_for_a_one_by_one_produc
 }
 
 TEST_P(MatmulPrecisionTest, should_report_the_precision_that_was_applied) {
-  spectre::apply_matmul_precision(spectre::MatmulPrecision::TensorFloat32);
-  EXPECT_EQ(spectre::current_matmul_precision(), spectre::MatmulPrecision::TensorFloat32);
-  spectre::apply_matmul_precision(spectre::MatmulPrecision::Float32);
-  EXPECT_EQ(spectre::current_matmul_precision(), spectre::MatmulPrecision::Float32);
+  mixbench::apply_matmul_precision(mixbench::MatmulPrecision::TensorFloat32);
+  EXPECT_EQ(mixbench::current_matmul_precision(), mixbench::MatmulPrecision::TensorFloat32);
+  mixbench::apply_matmul_precision(mixbench::MatmulPrecision::Float32);
+  EXPECT_EQ(mixbench::current_matmul_precision(), mixbench::MatmulPrecision::Float32);
 }
 
 TEST_P(MatmulPrecisionTest, should_reject_a_precision_outside_the_enum) {
-  EXPECT_THROW(spectre::apply_matmul_precision(static_cast<spectre::MatmulPrecision>(7)), std::invalid_argument);
+  EXPECT_THROW(mixbench::apply_matmul_precision(static_cast<mixbench::MatmulPrecision>(7)), std::invalid_argument);
 }
 
-SPECTRE_INSTANTIATE_DEVICE_TESTS(MatmulPrecisionTest);
+MIXBENCH_INSTANTIATE_DEVICE_TESTS(MatmulPrecisionTest);
 
 }  // namespace

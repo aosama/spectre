@@ -1,11 +1,11 @@
-#include "spectre/parameter_io.hpp"
+#include "mixbench/parameter_io.hpp"
 
 #include <stdexcept>
 #include <unordered_map>
 
 namespace mx = mlx::core;
 
-namespace spectre {
+namespace mixbench {
 
 void save_named_parameters(const std::filesystem::path& file_path, const NamedParameters& parameters) {
   std::unordered_map<std::string, mx::array> tensors_by_name;
@@ -32,4 +32,4 @@ NamedParameters load_named_parameters(const std::filesystem::path& file_path) {
   }
 }
 
-}  // namespace spectre
+}  // namespace mixbench

@@ -1,6 +1,6 @@
-# native — SPECTRE research in C++20 on MLX
+# native — a C++20/MLX bench for sub-quadratic attention
 
-All new SPECTRE research code lives here (Issue #5). Python under `research/` is a frozen reference, and `tools/` holds the Python exporters that feed this folder.
+All new research code lives here (Issue #5). It is a bench for comparing attention replacements: a GPT-2 small harness, a trainer, perplexity evaluation and probes, with each paper's token mixer in its own folder under `methods/`. SPECTRE (arXiv:2502.18394) was the first method; softmax attention is the baseline. Python under `research/` is a frozen reference and is being retired, and `tools/` holds the Python exporters that still feed this folder.
 
 ## Requirements
 
@@ -88,13 +88,13 @@ On each commit, only the hooks relevant to the staged files run: `native/**` run
 
 ## Parity fixtures
 
-`native/tests/fixtures/*.safetensors` are written by the Python reference (the source of truth, decision D6) and committed, so the C++ tests need no Python. They hold, for each layout (legacy, R10, R11) and gate (all-pass, randomized): the parameters in the C++ names and layouts, the input, a fixed cotangent, the Python output and the gradients of `sum(output * cotangent)`. Regenerate from the repo root (CPU only; needs the Issue #6 absolute-chunk-boundary fix in `research/`):
+`native/methods/spectre/tests/fixtures/*.safetensors` are written by the Python reference (the source of truth, decision D6) and committed, so the C++ tests need no Python. They hold, for each layout (legacy, R10, R11) and gate (all-pass, randomized): the parameters in the C++ names and layouts, the input, a fixed cotangent, the Python output and the gradients of `sum(output * cotangent)`. Regenerate from the repo root (CPU only; needs the Issue #6 absolute-chunk-boundary fix in `research/`):
 
 ```sh
 uv run python tools/parity_fixtures/export_parity_fixtures.py
 ```
 
-Tiny GPT-2 fixtures (softmax eager logits, one frozen-backbone AdamW step, all-pass SPECTRE logits) live next to those files. Regenerate from the repo root:
+Tiny GPT-2 fixtures (softmax eager logits, one frozen-backbone AdamW step, all-pass SPECTRE logits) live in `native/tests/fixtures/`. Regenerate from the repo root:
 
 ```sh
 uv run python tools/gpt2_fixtures/export_gpt2_fixtures.py
@@ -102,11 +102,11 @@ uv run python tools/gpt2_fixtures/export_gpt2_fixtures.py
 
 ## GPT-2 train and eval
 
-`spectre_train` and `spectre_eval` take exactly one `--config <file.yaml>`. The examples in `native/configs/` use paths relative to the repo root and set `compute.device: cpu`. Run from the repo root, after building with the `dev-local` preset when that is how MLX was found:
+`mixbench_train` and `mixbench_eval` take exactly one `--config <file.yaml>`. The examples in `native/configs/` use paths relative to the repo root and set `compute.device: cpu`. Run from the repo root, after building with the `dev-local` preset when that is how MLX was found:
 
 ```sh
-./native/build/dev-local/spectre_train --config native/configs/train-r10.yaml
-./native/build/dev-local/spectre_eval --config native/configs/eval-gpt2-baseline.yaml
+./native/build/dev-local/mixbench_train --config native/configs/train-r10.yaml
+./native/build/dev-local/mixbench_eval --config native/configs/eval-gpt2-baseline.yaml
 ```
 
 `compute.matmul_precision` is `float32` (default) or `tf32`. MLX defaults to TF32 matmul on GPUs with matrix units (Apple M5), which is about 8e-4 relative error and breaks parity, so the default is full float32; `tf32` roughly halves GPU eval time (baseline perplexity 30.33 becomes 30.29).
@@ -121,18 +121,47 @@ The T0.2 workflow (macOS arm64 runner, MLX v0.32.5 built from source and cached,
 
 ## Configuration
 
-Executables take exactly one `--config <file.yaml>` argument; there are no behavior-changing environment variables. A config file is a set of top-level sections, and each section is parsed by its own loader, which rejects unknown keys and invalid values. The `spectre_layer` section:
+Executables take exactly one `--config <file.yaml>` argument; there are no behavior-changing environment variables. A config file is a set of top-level sections (`compute`, `gpt2`, `data`, `methods`, `training`, `eval`), and each is parsed by its own loader, which rejects unknown keys and invalid values. `training.mixer` and `eval.mixer` name a registered mixer (`softmax`, `spectre`). Each method's own settings live under `methods.<name>` and only that method reads them:
 
 ```yaml
-spectre_layer:
-  d_model: 768
-  head_count: 12
-  n_fft: 1024               # power of two
-  gate_hidden_width: 256
-  causal_chunk_count: 4     # >= 2 and divides n_fft; 0 only with whole_window_legacy
-  gate_pooling: causal_prefix_mean   # default; whole_window_legacy reproduces the leaking R5 gate
+methods:
+  spectre:
+    d_model: 768
+    head_count: 12
+    n_fft: 1024               # power of two
+    gate_hidden_width: 256
+    causal_chunk_count: 4     # >= 2 and divides n_fft; 0 only with whole_window_legacy
+    gate_pooling: causal_prefix_mean   # default; whole_window_legacy reproduces the leaking R5 gate
+    chunk0_initialization: false       # R11; needs causal_chunk_count >= 2
 ```
+
+## Adding a method
+
+A method is one folder under `methods/<name>/`, following `methods/spectre/`:
+
+1. `include/mixbench/<name>/` and `src/`: a class implementing `mixbench::TokenMixer` (`include/mixbench/token_mixer.hpp`), in namespace `mixbench::<name>`, plus a factory `make_<name>_mixer(const MethodSections&)` that parses `methods.<name>`.
+2. `tests/oracles/`: a plain-C++ double-precision reference with no MLX in it, and `tests/unit/` tests against it (positive, negative, and edge cases, on both devices).
+3. `tests/fixtures/` when the paper ships reference code to check against.
+4. `method.cmake`: append the sources, include directory and tests to the `MIXBENCH_*` lists (see `methods/spectre/method.cmake`), and add one `include(...)` line to `CMakeLists.txt`.
+5. One row in `src/model/mixer_registry.cpp`.
+6. A recipe in `configs/`. The trainer, evaluation and GPT-2 code need no change.
 
 ## Layout
 
-See §5 of Issue #5. Implemented so far: `src/config/` (config types, the YAML loader, and the experiment file), `src/mixing/` (chunk layout and causal query pools), `src/gate/` (modReLU, v1 spectral gate, R11 chunk-0 initialization), `src/params/` and `src/layer/` (named parameters, safetensors I/O, the multi-head layer), `src/decode/` (token-by-token causal decode with a ring buffer), `src/data/` (token-block loader), `src/compute/` (matmul precision), `src/model/` (dropout, GPT-2 import, softmax and SPECTRE mixers, transplant, and model assembly shared by training and eval), `src/train/` (AdamW, the schedule, clipping, checkpoints, the trainer), `src/eval/` (perplexity), `src/reporting/` (progress, elapsed and ETA lines, written under one lock), `src/cli/` (the `--config` argument parser), `apps/` (the `main()` of `spectre_train` and `spectre_eval`), `tests/unit/`, `tests/component/` (Python-fixture parity), `tests/fixtures/`, `tests/oracles/` (plain-C++ double-precision references, no MLX) and `tests/support/`. Generated artifacts (`build/`, `checkpoints/`, `data/wikitext2-gpt2-tokens.safetensors`) are git-ignored.
+Shared bench code, namespace `mixbench`, headers in `include/mixbench/`:
+- `src/math/`: activations and affine maps.
+- `src/params/`: named parameters, safetensors I/O and initializers.
+- `src/config/`: the experiment file.
+- `src/compute/`: matmul precision.
+- `src/data/`: the token-block loader.
+- `src/model/`: dropout, GPT-2 import and forward, the generic transplant, the mixer registry, and model assembly.
+- `src/train/`: AdamW, the schedule, clipping, checkpoints and the trainer.
+- `src/eval/`: perplexity.
+- `src/reporting/`: progress, elapsed and ETA lines, written under one lock.
+- `src/cli/`: the `--config` parser.
+- `apps/`: `mixbench_train` and `mixbench_eval`.
+- `tests/`: unit, component, fixtures and support.
+
+Methods, one folder each:
+- `methods/softmax_attention/`: the GPT-2 baseline mixer.
+- `methods/spectre/`: chunk layout, causal query pools and convolution (`src/mixing/`), modReLU, the v1 gate and R11 initialization (`src/gate/`), the layer (`src/layer/`), ring-buffer decode (`src/decode/`), the layer config (`src/config/`), and the `TokenMixer` adapter (`src/mixer/`). It has its own tests, oracles, fixtures and a diagnostics probe. Generated artifacts (`build/`, `checkpoints/`, `data/wikitext2-gpt2-tokens.safetensors`) are git-ignored.

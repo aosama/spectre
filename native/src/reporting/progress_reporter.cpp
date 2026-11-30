@@ -1,4 +1,4 @@
-#include "spectre/progress_reporter.hpp"
+#include "mixbench/progress_reporter.hpp"
 
 #include <chrono>
 #include <condition_variable>
@@ -8,7 +8,7 @@
 #include <thread>
 #include <utility>
 
-namespace spectre {
+namespace mixbench {
 
 namespace {
 
@@ -145,4 +145,4 @@ void ProgressReporter::update(double fraction_complete, const std::string& detai
   state_->note(fraction_complete, detail);
 }
 
-}  // namespace spectre
+}  // namespace mixbench
