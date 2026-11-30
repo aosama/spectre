@@ -1,0 +1,24 @@
+# T4.1 leakage probe on the R10 checkpoint written by train-r10.yaml (run_name r10).
+# 4 chunks of 256 tokens, so split_position 256 is the first chunk boundary.
+compute:
+  device: cpu
+gpt2:
+  head_count: 12
+  weights_path: weights/gpt2-small.safetensors
+data:
+  tokens_path: data/wikitext2-gpt2-tokens.safetensors
+methods:
+  spectre:
+    d_model: 768
+    head_count: 12
+    n_fft: 1024
+    gate_hidden_width: 64
+    causal_chunk_count: 4
+    gate_pooling: causal_prefix_mean
+leakage:
+  mixer: spectre
+  split: test
+  block_count: 24
+  split_position: 256
+  prefix_lengths: [300, 600, 777]
+  checkpoint_path: checkpoints/r10.best.safetensors

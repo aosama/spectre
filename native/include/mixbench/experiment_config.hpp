@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include <mlx/mlx.h>
 
@@ -67,6 +68,17 @@ struct EvaluationConfig {
   std::string checkpoint_path;
 };
 
+// The `leakage` section, read by mixbench_leakage.
+struct LeakageProbeConfig {
+  std::string mixer_name;
+  std::string split;
+  int block_count = 0;
+  int split_position = 0;
+  std::vector<int> prefix_lengths;
+  // Empty means: Hugging Face weights transplanted to the mixer.
+  std::string checkpoint_path;
+};
+
 struct ExperimentConfig {
   // `methods:` children, as YAML text; each method parses its own (method_sections.hpp).
   MethodSections method_sections;
@@ -75,6 +87,7 @@ struct ExperimentConfig {
   std::optional<TokenDataConfig> token_data;
   std::optional<TrainingRunConfig> training;
   std::optional<EvaluationConfig> evaluation;
+  std::optional<LeakageProbeConfig> leakage;
 };
 
 // Throws std::invalid_argument for an unknown key, a missing required key, or a
@@ -92,5 +105,6 @@ const Gpt2SourceConfig& require_gpt2_source(const ExperimentConfig& experiment);
 const TokenDataConfig& require_token_data(const ExperimentConfig& experiment);
 const TrainingRunConfig& require_training_run(const ExperimentConfig& experiment);
 const EvaluationConfig& require_evaluation(const ExperimentConfig& experiment);
+const LeakageProbeConfig& require_leakage(const ExperimentConfig& experiment);
 
 }  // namespace mixbench

@@ -1,0 +1,10 @@
+[heartbeat] leakage 0.7% tests A-C original elapsed 0s ETA 0m00s
+[heartbeat] leakage 72.2% test C shuffled tail elapsed 5s ETA 0m01s
+[heartbeat] leakage 100.0% test E prefix 777 elapsed 6s ETA 0m00s
+spectre (checkpoints/r5-legacy-acceptance.best.safetensors) (24 blocks):
+  A. loss at position 0 (no context; honest ~6-8): 6.5087
+  B. mean loss, first 64 positions:                 3.9742
+  C. loss before split, orig vs future-shuffled:    3.7928 vs 3.8465 (delta 0.0536)
+  D. past-logit change when tail randomized:        93.499176 (strictly causal: 0)
+  E. logit change when only a prefix is given:      183.544373 (prefix-consistent: ~0)
+  -> LEAKS (future tail moves past logits by 93.4992)

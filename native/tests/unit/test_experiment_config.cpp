@@ -4,6 +4,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 #include "mixbench/command_line.hpp"
 #include "mixbench/experiment_config.hpp"
@@ -142,6 +143,56 @@ TEST(ExperimentConfig, should_load_the_shipped_recipes) {
       mixbench::load_experiment_config(config_directory / "train-r10-cotraining.yaml");
   EXPECT_TRUE(cotraining.training->cotraining);
   EXPECT_EQ(cotraining.training->early_stop_patience, 3);
+}
+
+namespace {
+
+const char* const kLeakageYaml = R"(
+leakage:
+  mixer: softmax
+  split: test
+  block_count: 24
+  split_position: 256
+  prefix_lengths: [300, 600, 777]
+  checkpoint_path: ""
+)";
+
+std::string leakage_with(const std::string& original_line, const std::string& replacement_line) {
+  std::string yaml_text = kLeakageYaml;
+  yaml_text.replace(yaml_text.find(original_line), original_line.size(), replacement_line);
+  return yaml_text;
+}
+
+}  // namespace
+
+TEST(ExperimentConfig, should_parse_the_leakage_section) {
+  const mixbench::ExperimentConfig experiment = mixbench::parse_experiment_config(kLeakageYaml);
+  const mixbench::LeakageProbeConfig& leakage = mixbench::require_leakage(experiment);
+  EXPECT_EQ(leakage.mixer_name, "softmax");
+  EXPECT_EQ(leakage.split, "test");
+  EXPECT_EQ(leakage.block_count, 24);
+  EXPECT_EQ(leakage.split_position, 256);
+  EXPECT_EQ(leakage.prefix_lengths, (std::vector<int>{300, 600, 777}));
+  EXPECT_TRUE(leakage.checkpoint_path.empty());
+}
+
+TEST(ExperimentConfig, should_accept_a_single_prefix_length) {
+  const mixbench::ExperimentConfig experiment =
+      mixbench::parse_experiment_config(leakage_with("[300, 600, 777]", "[1]"));
+  EXPECT_EQ(mixbench::require_leakage(experiment).prefix_lengths, (std::vector<int>{1}));
+}
+
+TEST(ExperimentConfig, should_reject_invalid_leakage_settings) {
+  EXPECT_THROW(mixbench::parse_experiment_config(leakage_with("split: test", "split: holdout")), std::invalid_argument);
+  EXPECT_THROW(mixbench::parse_experiment_config(leakage_with("[300, 600, 777]", "[]")), std::invalid_argument);
+  EXPECT_THROW(mixbench::parse_experiment_config(leakage_with("[300, 600, 777]", "[300, x]")), std::invalid_argument);
+  EXPECT_THROW(mixbench::parse_experiment_config(leakage_with("[300, 600, 777]", "[300, 0]")), std::invalid_argument);
+  EXPECT_THROW(mixbench::parse_experiment_config(leakage_with("block_count: 24", "block_count: 0")),
+               std::invalid_argument);
+  EXPECT_THROW(mixbench::parse_experiment_config(leakage_with("checkpoint_path: \"\"", "checkpoint_path: \"\"\n  extra: 1")),
+               std::invalid_argument);
+  EXPECT_THROW(mixbench::require_leakage(mixbench::parse_experiment_config("compute:\n  device: cpu\n")),
+               std::invalid_argument);
 }
 
 TEST(CommandLine, should_require_exactly_one_config_path) {

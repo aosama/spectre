@@ -98,6 +98,7 @@ add_library(mixbench_core STATIC
   src/train/checkpoint.cpp
   src/train/trainer.cpp
   src/eval/perplexity.cpp
+  src/eval/leakage_probe.cpp
   src/cli/command_line.cpp
   ${MIXBENCH_METHOD_SOURCES})
 target_include_directories(mixbench_core PUBLIC include ${MIXBENCH_METHOD_INCLUDE_DIRECTORIES})
@@ -141,12 +142,14 @@ mixbench_add_test_suite(mixbench_unit_tests unit
   tests/unit/test_mixer_registry.cpp
   tests/unit/test_checkpoint.cpp
   tests/unit/test_trainer.cpp
+  tests/unit/test_leakage_probe.cpp
   ${MIXBENCH_UNIT_TEST_SOURCES})
 
 # Component tests exercise several modules against committed fixtures from the Python reference.
 mixbench_add_test_suite(mixbench_component_tests component
   tests/component/test_gpt2_fixtures.cpp
   tests/component/test_trainer.cpp
+  tests/component/test_leakage_probe.cpp
   ${MIXBENCH_COMPONENT_TEST_SOURCES})
 
 # Measurements print numbers and assert nothing; the presets exclude the label, so run them explicitly:
@@ -159,3 +162,6 @@ target_link_libraries(mixbench_train PRIVATE mixbench_core mixbench_warnings)
 
 add_executable(mixbench_eval apps/mixbench_eval.cpp)
 target_link_libraries(mixbench_eval PRIVATE mixbench_core mixbench_warnings)
+
+add_executable(mixbench_leakage apps/mixbench_leakage.cpp)
+target_link_libraries(mixbench_leakage PRIVATE mixbench_core mixbench_warnings)

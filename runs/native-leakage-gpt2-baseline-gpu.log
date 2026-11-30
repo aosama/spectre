@@ -1,0 +1,10 @@
+[heartbeat] leakage 0.7% tests A-C original elapsed 0s ETA 0m00s
+[heartbeat] leakage 72.9% test D random tail elapsed 5s ETA 0m01s
+[heartbeat] leakage 100.0% test E prefix 777 elapsed 6s ETA 0m00s
+softmax (transplanted, untrained) (24 blocks):
+  A. loss at position 0 (no context; honest ~6-8): 7.2090
+  B. mean loss, first 64 positions:                 4.6303
+  C. loss before split, orig vs future-shuffled:    3.8672 vs 3.9078 (delta 0.0406)
+  D. past-logit change when tail randomized:        0.000000 (strictly causal: 0)
+  E. logit change when only a prefix is given:      0.005806 (prefix-consistent: ~0)
+  -> NOT PREFIX-CONSISTENT (logits depend on total length, delta 0.0058)

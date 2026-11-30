@@ -52,8 +52,9 @@ TEST(MixerRegistry, should_build_the_mixer_of_every_shipped_recipe) {
   // The recipes only name a mixer; this proves each name and its methods section build.
   for (const auto& recipe : std::filesystem::directory_iterator(MIXBENCH_CONFIG_DIR)) {
     const mixbench::ExperimentConfig experiment = mixbench::load_experiment_config(recipe.path());
-    const std::string mixer_name =
-        experiment.training ? experiment.training->mixer_name : experiment.evaluation->mixer_name;
+    const std::string mixer_name = experiment.training     ? experiment.training->mixer_name
+                                   : experiment.evaluation ? experiment.evaluation->mixer_name
+                                                           : mixbench::require_leakage(experiment).mixer_name;
     EXPECT_EQ(mixbench::make_token_mixer(mixer_name, experiment.method_sections)->name(), mixer_name)
         << recipe.path().filename();
   }

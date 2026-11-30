@@ -1,0 +1,15 @@
+# T4.1 leakage probe on stock GPT-2 attention: the causal control.
+compute:
+  device: cpu
+gpt2:
+  head_count: 12
+  weights_path: weights/gpt2-small.safetensors
+data:
+  tokens_path: data/wikitext2-gpt2-tokens.safetensors
+leakage:
+  mixer: softmax
+  split: test
+  block_count: 24
+  split_position: 256
+  prefix_lengths: [300, 600, 777]
+  checkpoint_path: ""

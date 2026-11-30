@@ -119,6 +119,14 @@ Configs: `eval-gpt2-baseline.yaml` (softmax, test split), `train-r5-legacy.yaml`
 
 The T0.2 workflow (macOS arm64 runner, MLX v0.32.5 built from source and cached, then `cmake --preset ci`, build, `ctest --preset ci`) is kept in git history: `git show 1b8a759:.github/workflows/native.yml` (commit from PR #12; the PR ref also keeps it). Re-enable by restoring that file under `.github/workflows/`; the `ci` presets above are what it runs.
 
+## Leakage probe
+
+`mixbench_leakage --config <file.yaml>` runs the causality probe (T4.1) on any registered mixer. It reports Tests A–E of `research/spectre_research/leakage.py`, plus Test E for prefix consistency, and exits 0 for "causal-consistent", 3 for a leak or a length-dependent layout, and 1 when the probe cannot run. Recipes: `leakage-gpt2-baseline.yaml` (stock attention, the control), `leakage-r5-legacy.yaml` (the T3.5 R5 checkpoint, expected to leak), and `leakage-r10.yaml` (the checkpoint from `train-r10.yaml`). Every new method has to pass it before its perplexity counts.
+
+```sh
+./native/build/dev-local/mixbench_leakage --config native/configs/leakage-gpt2-baseline.yaml
+```
+
 ## Configuration
 
 Executables take exactly one `--config <file.yaml>` argument; there are no behavior-changing environment variables. A config file is a set of top-level sections (`compute`, `gpt2`, `data`, `methods`, `training`, `eval`), and each is parsed by its own loader, which rejects unknown keys and invalid values. `training.mixer` and `eval.mixer` name a registered mixer (`softmax`, `spectre`). Each method's own settings live under `methods.<name>` and only that method reads them:

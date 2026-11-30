@@ -14,8 +14,8 @@ namespace mixbench {
 
 namespace {
 
-constexpr std::array<std::string_view, 6> kTopLevelKeys = {
-    "compute", "gpt2", "data", "methods", "training", "eval"};
+constexpr std::array<std::string_view, 7> kTopLevelKeys = {
+    "compute", "gpt2", "data", "methods", "training", "eval", "leakage"};
 
 constexpr std::array<std::string_view, 2> kComputeKeys = {"device", "matmul_precision"};
 constexpr std::array<std::string_view, 2> kGpt2Keys = {"head_count", "weights_path"};
@@ -43,6 +43,8 @@ constexpr std::array<std::string_view, 21> kTrainingKeys = {
     "residual_dropout",
     "attention_dropout"};
 constexpr std::array<std::string_view, 4> kEvalKeys = {"mixer", "split", "micro_batch", "checkpoint_path"};
+constexpr std::array<std::string_view, 6> kLeakageKeys = {"mixer",          "split",          "block_count",
+                                                          "split_position", "prefix_lengths", "checkpoint_path"};
 
 template <std::size_t key_count>
 bool is_known_key(const std::string& key_name, const std::array<std::string_view, key_count>& known_keys) {
@@ -258,6 +260,13 @@ TrainingRunConfig read_training(const YAML::Node& section) {
   return training;
 }
 
+void require_known_split(const std::string& split_name, const char* section_name) {
+  if (split_name != "train" && split_name != "validation" && split_name != "test") {
+    throw std::invalid_argument(std::string(section_name) + " split must be train, validation, or test, got '" +
+                                split_name + "'");
+  }
+}
+
 EvaluationConfig read_evaluation(const YAML::Node& section) {
   reject_unknown_keys(section, "eval", kEvalKeys);
   EvaluationConfig evaluation;
@@ -266,10 +275,40 @@ EvaluationConfig read_evaluation(const YAML::Node& section) {
   evaluation.micro_batch = read_int(section, "eval", "micro_batch");
   evaluation.checkpoint_path = read_text(section, "eval", "checkpoint_path");
   require_positive(evaluation.micro_batch, "micro_batch");
-  if (evaluation.split != "train" && evaluation.split != "validation" && evaluation.split != "test") {
-    throw std::invalid_argument("eval split must be train, validation, or test, got '" + evaluation.split + "'");
-  }
+  require_known_split(evaluation.split, "eval");
   return evaluation;
+}
+
+std::vector<int> read_positive_int_list(const YAML::Node& section, const char* section_name, const char* key_name) {
+  const YAML::Node list_node = require_key(section, section_name, key_name);
+  if (!list_node.IsSequence() || list_node.size() == 0) {
+    throw std::invalid_argument(std::string(section_name) + " key '" + key_name + "' must be a non-empty list");
+  }
+  std::vector<int> numbers;
+  for (const YAML::Node& entry : list_node) {
+    try {
+      numbers.push_back(entry.as<int>());
+    } catch (const YAML::Exception&) {
+      throw std::invalid_argument(std::string(section_name) + " key '" + key_name + "' must list integers");
+    }
+    require_positive(numbers.back(), key_name);
+  }
+  return numbers;
+}
+
+LeakageProbeConfig read_leakage(const YAML::Node& section) {
+  reject_unknown_keys(section, "leakage", kLeakageKeys);
+  LeakageProbeConfig leakage;
+  leakage.mixer_name = read_mixer_name(section, "leakage");
+  leakage.split = read_text(section, "leakage", "split");
+  leakage.block_count = read_int(section, "leakage", "block_count");
+  leakage.split_position = read_int(section, "leakage", "split_position");
+  leakage.prefix_lengths = read_positive_int_list(section, "leakage", "prefix_lengths");
+  leakage.checkpoint_path = read_text(section, "leakage", "checkpoint_path");
+  require_known_split(leakage.split, "leakage");
+  require_positive(leakage.block_count, "block_count");
+  require_positive(leakage.split_position, "split_position");
+  return leakage;
 }
 
 template <typename section_type>
@@ -322,6 +361,9 @@ ExperimentConfig parse_experiment_config(const std::string& yaml_text) {
   if (document["eval"]) {
     experiment.evaluation = read_evaluation(require_mapping(document, "eval"));
   }
+  if (document["leakage"]) {
+    experiment.leakage = read_leakage(require_mapping(document, "leakage"));
+  }
   return experiment;
 }
 
@@ -357,6 +399,10 @@ const TokenDataConfig& require_token_data(const ExperimentConfig& experiment) {
 
 const TrainingRunConfig& require_training_run(const ExperimentConfig& experiment) {
   return require_section(experiment.training, "training");
+}
+
+const LeakageProbeConfig& require_leakage(const ExperimentConfig& experiment) {
+  return require_section(experiment.leakage, "leakage");
 }
 
 const EvaluationConfig& require_evaluation(const ExperimentConfig& experiment) {

@@ -1,0 +1,22 @@
+[heartbeat] leakage 0.7% tests A-C original elapsed 0s ETA 0m00s
+[heartbeat] leakage 9.7% test C shuffled tail elapsed 5s ETA 0m47s
+[heartbeat] leakage 18.1% test C shuffled tail elapsed 10s ETA 0m47s
+[heartbeat] leakage 26.4% test C shuffled tail elapsed 15s ETA 0m43s
+[heartbeat] leakage 34.0% tests A-C original elapsed 21s ETA 0m40s
+[heartbeat] leakage 39.6% test D random tail elapsed 26s ETA 0m40s
+[heartbeat] leakage 45.8% test E prefix 777 elapsed 32s ETA 0m38s
+[heartbeat] leakage 50.7% tests A-C original elapsed 37s ETA 0m36s
+[heartbeat] leakage 56.2% test D random tail elapsed 42s ETA 0m33s
+[heartbeat] leakage 63.9% test C shuffled tail elapsed 47s ETA 0m27s
+[heartbeat] leakage 71.5% tests A-C original elapsed 53s ETA 0m21s
+[heartbeat] leakage 78.5% test E prefix 600 elapsed 58s ETA 0m16s
+[heartbeat] leakage 85.4% test D random tail elapsed 64s ETA 0m10s
+[heartbeat] leakage 92.4% tests A-C original elapsed 69s ETA 0m05s
+[heartbeat] leakage 100.0% test E prefix 777 elapsed 74s ETA 0m00s
+softmax (transplanted, untrained) (24 blocks):
+  A. loss at position 0 (no context; honest ~6-8): 7.2090
+  B. mean loss, first 64 positions:                 4.6303
+  C. loss before split, orig vs future-shuffled:    3.8672 vs 3.9078 (delta 0.0406)
+  D. past-logit change when tail randomized:        0.000000 (strictly causal: 0)
+  E. logit change when only a prefix is given:      0.000681 (prefix-consistent: ~0)
+  -> causal-consistent
