@@ -5,6 +5,8 @@
 #include <gtest/gtest.h>
 #include <mlx/mlx.h>
 
+#include "spectre/matmul_precision.hpp"
+
 #include <cmath>
 #include <random>
 #include <string>
@@ -17,16 +19,24 @@ namespace mx = mlx::core;
 // Parameterized-test base: GetParam() is the device the test must run on.
 // The default device is switched too, so code that takes no explicit stream (for
 // example functions handed to value_and_grad) runs on the device under test.
+// Matmul precision is pinned to full float32: the tolerances are float32
+// tolerances, and MLX's TF32 default on M5-class GPUs alone exceeds them.
 class DeviceTest : public ::testing::TestWithParam<mx::Device> {
  protected:
   void SetUp() override {
     previous_default_device_ = mx::default_device();
+    previous_matmul_precision_ = spectre::current_matmul_precision();
     mx::set_default_device(GetParam());
+    spectre::apply_matmul_precision(spectre::MatmulPrecision::Float32);
   }
-  void TearDown() override { mx::set_default_device(previous_default_device_); }
+  void TearDown() override {
+    mx::set_default_device(previous_default_device_);
+    spectre::apply_matmul_precision(previous_matmul_precision_);
+  }
 
  private:
   mx::Device previous_default_device_ = mx::default_device();
+  spectre::MatmulPrecision previous_matmul_precision_ = spectre::MatmulPrecision::Float32;
 };
 
 inline std::string device_test_suffix(const ::testing::TestParamInfo<mx::Device>& device_info) {

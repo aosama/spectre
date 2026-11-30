@@ -4,32 +4,22 @@
 #include <string>
 #include <vector>
 
+#include "spectre/affine.hpp"
+
 namespace mx = mlx::core;
 
 namespace spectre {
 
 namespace {
 
-mx::array affine(const mx::array& input, const mx::array& weight, const mx::array& bias, mx::StreamOrDevice stream) {
-  return mx::add(mx::matmul(input, weight, stream), bias, stream);
-}
-
 void validate_construction(const SpectreLayerConfig& layer_config, const SpectreLayerParameters& parameters,
                            int batch_size) {
-  validate_spectre_layer_config(layer_config);
+  validate_spectre_layer_parameters(layer_config, parameters);
   if (layer_config.gate_pooling == GatePooling::WholeWindowLegacy) {
     throw std::invalid_argument("the legacy whole-window gate cannot decode token by token");
   }
   if (batch_size < 1) {
     throw std::invalid_argument("batch_size must be >= 1, got " + std::to_string(batch_size));
-  }
-  const int projection_width = layer_config.d_model;  // head_count * d_head
-  if (parameters.query_weight.shape() != mx::Shape{layer_config.d_model, projection_width} ||
-      parameters.value_weight.shape() != mx::Shape{layer_config.d_model, projection_width} ||
-      parameters.output_weight.shape() != mx::Shape{layer_config.d_model, layer_config.d_model} ||
-      parameters.gate.layer_norm_weight.shape() !=
-          mx::Shape{layer_config.head_count, layer_config.d_model / layer_config.head_count}) {
-    throw std::invalid_argument("layer parameters do not match the layer config");
   }
 }
 

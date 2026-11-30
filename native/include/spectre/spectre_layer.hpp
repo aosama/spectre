@@ -25,6 +25,12 @@ struct SpectreLayerParameters {
   SpectralGateParameters gate;     // per-head tensors with a leading H axis
 };
 
+// Checks the config and that every parameter shape matches it, including the
+// gate's 2 * (n_fft / 2 + 1) output width: irfft(n = n_fft) would otherwise
+// silently pad or truncate a gate trained for another n_fft.
+// Throws std::invalid_argument on any mismatch.
+void validate_spectre_layer_parameters(const SpectreLayerConfig& layer_config, const SpectreLayerParameters& parameters);
+
 // Names relative to a layer, for example `query_weight` and `gate.output_bias`;
 // callers add a prefix such as `layers.3.mixer.`.
 NamedParameters to_named_parameters(const SpectreLayerParameters& parameters);

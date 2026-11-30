@@ -67,13 +67,17 @@ add_library(spectre_core STATIC
   src/mixing/chunk_layout.cpp
   src/mixing/causal_query_pool.cpp
   src/mixing/causal_convolution.cpp
+  src/math/activations.cpp
+  src/math/affine.cpp
+  src/params/parameter_initializers.cpp
   src/gate/modrelu.cpp
   src/gate/v1_spectral_gate.cpp
   src/gate/chunk0_initialization.cpp
   src/params/named_parameters.cpp
   src/params/parameter_io.cpp
   src/layer/spectre_layer.cpp
-  src/decode/causal_decode_state.cpp)
+  src/decode/causal_decode_state.cpp
+  src/compute/matmul_precision.cpp)
 target_include_directories(spectre_core PUBLIC include)
 # MLX is linked now, before any tensor code exists, so a broken toolchain
 # surfaces in T0.1 rather than in the first numerical ticket.
@@ -106,13 +110,17 @@ spectre_add_test_suite(spectre_unit_tests unit
   tests/unit/test_chunk_layout.cpp
   tests/unit/test_causal_query_pool.cpp
   tests/unit/test_causal_convolution.cpp
+  tests/unit/test_activations.cpp
+  tests/unit/test_affine.cpp
+  tests/unit/test_parameter_initializers.cpp
   tests/unit/test_modrelu.cpp
   tests/unit/test_v1_spectral_gate.cpp
   tests/unit/test_chunk0_initialization.cpp
   tests/unit/test_named_parameters.cpp
   tests/unit/test_parameter_io.cpp
   tests/unit/test_spectre_layer.cpp
-  tests/unit/test_causal_decode_state.cpp)
+  tests/unit/test_causal_decode_state.cpp
+  tests/unit/test_matmul_precision.cpp)
 
 # Component tests exercise several modules against committed fixtures from the Python reference.
 spectre_add_test_suite(spectre_component_tests component

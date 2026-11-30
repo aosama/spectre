@@ -145,6 +145,13 @@ TEST_P(CausalDecode, should_reject_parameters_that_do_not_match_the_config) {
   EXPECT_THROW(spectre::CausalDecodeState(config_with(32, 2, 64, 4), parameters, 1, GetParam()), std::invalid_argument);
 }
 
+TEST_P(CausalDecode, should_reject_a_gate_built_for_another_n_fft) {
+  // Same widths, but the gate emits the bins of n_fft 32 into a layer configured for 64.
+  const spectre::SpectreLayerParameters other_n_fft =
+      spectre::make_spectre_layer_parameters(config_with(32, 4, 32, 4), 13, GetParam());
+  EXPECT_THROW(spectre::CausalDecodeState(standard_config(), other_n_fft, 1, GetParam()), std::invalid_argument);
+}
+
 TEST_P(CausalDecode, should_reject_a_non_positive_batch_size) {
   const spectre::SpectreLayerParameters parameters = spectre::make_spectre_layer_parameters(standard_config(), 11, GetParam());
   EXPECT_THROW(spectre::CausalDecodeState(standard_config(), parameters, 0, GetParam()), std::invalid_argument);

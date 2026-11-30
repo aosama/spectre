@@ -22,9 +22,6 @@ struct SpectralGateParameters {
   mlx::core::array modrelu_bias;       // (H, F)
 };
 
-// GELU, tanh approximation (Hendrycks and Gimpel), as the Python reference uses.
-mlx::core::array gelu_tanh(const mlx::core::array& activations, mlx::core::StreamOrDevice stream = {});
-
 // All-pass initialization: output weight 0, output bias 1 at even indices (real
 // parts) and 0 at odd (imaginary parts), modReLU bias 0, LayerNorm identity.
 // The gate then emits g = 1 + 0j for any input, so a freshly transplanted layer

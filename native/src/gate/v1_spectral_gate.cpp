@@ -5,7 +5,9 @@
 #include <string>
 #include <vector>
 
+#include "spectre/activations.hpp"
 #include "spectre/modrelu.hpp"
+#include "spectre/parameter_initializers.hpp"
 
 namespace mx = mlx::core;
 
@@ -16,9 +18,18 @@ namespace {
 // Biased variance and epsilon 1e-5, as torch.nn.LayerNorm (trap 10).
 constexpr float kLayerNormEpsilon = 1e-5f;
 
+std::string shape_text(const mx::Shape& shape) {
+  std::string text = "(";
+  for (std::size_t axis_index = 0; axis_index < shape.size(); ++axis_index) {
+    text += (axis_index == 0 ? "" : ", ") + std::to_string(shape[axis_index]);
+  }
+  return text + ")";
+}
+
 void require_shape(const mx::array& tensor, const mx::Shape& expected_shape, const char* tensor_name) {
   if (tensor.shape() != expected_shape) {
-    throw std::invalid_argument(std::string(tensor_name) + " has an unexpected shape");
+    throw std::invalid_argument(std::string(tensor_name) + " has shape " + shape_text(tensor.shape()) + ", expected " +
+                                shape_text(expected_shape));
   }
 }
 
@@ -66,22 +77,7 @@ mx::array head_linear(const mx::array& activations, const mx::array& weight, con
   return mx::add(mx::matmul(activations, weight, stream), mx::expand_dims(bias, 1, stream), stream);
 }
 
-mx::array uniform_fan_in(const mx::Shape& shape, int fan_in, unsigned seed, mx::StreamOrDevice stream) {
-  const float bound = 1.0f / std::sqrt(static_cast<float>(fan_in));
-  return mx::random::uniform(-bound, bound, shape, mx::float32, mx::random::key(seed), stream);
-}
-
 }  // namespace
-
-mx::array gelu_tanh(const mx::array& activations, mx::StreamOrDevice stream) {
-  const float sqrt_two_over_pi = std::sqrt(2.0f / static_cast<float>(M_PI));
-  const mx::array cubed = mx::multiply(activations, mx::square(activations, stream), stream);
-  const mx::array inner = mx::multiply(
-      mx::array(sqrt_two_over_pi),
-      mx::add(activations, mx::multiply(mx::array(0.044715f), cubed, stream), stream), stream);
-  const mx::array half_activations = mx::multiply(mx::array(0.5f), activations, stream);
-  return mx::multiply(half_activations, mx::add(mx::array(1.0f), mx::tanh(inner, stream), stream), stream);
-}
 
 SpectralGateParameters make_all_pass_gate_parameters(int head_count, int d_head, int gate_hidden_width,
                                                      int n_fft, unsigned seed, mx::StreamOrDevice stream) {
@@ -99,8 +95,8 @@ SpectralGateParameters make_all_pass_gate_parameters(int head_count, int d_head,
   return SpectralGateParameters{
       mx::ones({head_count, d_head}, mx::float32, stream),
       mx::zeros({head_count, d_head}, mx::float32, stream),
-      uniform_fan_in({head_count, d_head, gate_hidden_width}, d_head, seed, stream),
-      uniform_fan_in({head_count, gate_hidden_width}, d_head, seed + 1, stream),
+      fan_in_uniform({head_count, d_head, gate_hidden_width}, d_head, seed, stream),
+      fan_in_uniform({head_count, gate_hidden_width}, d_head, seed + 1, stream),
       mx::zeros({head_count, gate_hidden_width, output_width}, mx::float32, stream),
       mx::broadcast_to(bias_row, {head_count, output_width}, stream),
       mx::zeros({head_count, bin_count}, mx::float32, stream),

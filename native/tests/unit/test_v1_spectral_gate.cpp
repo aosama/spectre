@@ -182,16 +182,6 @@ TEST_P(V1SpectralGate, should_interleave_real_parts_at_even_indices) {
   }
 }
 
-TEST_P(V1SpectralGate, should_evaluate_gelu_with_the_tanh_approximation) {
-  const mx::array activations = support::to_device_array({0.0f, 1.0f, -1.0f, 6.0f, -6.0f}, {5}, GetParam());
-  const std::vector<float> activated = support::to_host_floats(spectre::gelu_tanh(activations, GetParam()));
-  EXPECT_NEAR(activated[0], 0.0f, 1e-7);
-  EXPECT_NEAR(activated[1], 0.841192f, 1e-5);
-  EXPECT_NEAR(activated[2], -0.158808f, 1e-5);
-  EXPECT_NEAR(activated[3], 6.0f, 1e-4);   // large positive: identity
-  EXPECT_NEAR(activated[4], 0.0f, 1e-4);   // large negative: zero
-}
-
 TEST_P(V1SpectralGate, should_support_the_smallest_shapes) {
   const GateCase gate_case = make_random_case(1, 1, 1, 1, 2, 30, false);  // n_fft = 2 -> F = 2
   const mx::array gate = spectre::compute_spectral_gate(device_parameters(gate_case, GetParam()),

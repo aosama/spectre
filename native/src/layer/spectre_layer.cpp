@@ -4,9 +4,11 @@
 #include <stdexcept>
 #include <string>
 
+#include "spectre/affine.hpp"
 #include "spectre/causal_convolution.hpp"
 #include "spectre/causal_query_pool.hpp"
 #include "spectre/chunk_layout.hpp"
+#include "spectre/parameter_initializers.hpp"
 
 namespace mx = mlx::core;
 
@@ -23,16 +25,6 @@ ChunkLayout layout_for(const SpectreLayerConfig& layer_config, int sequence_leng
   const int layout_chunk_count =
       layer_config.gate_pooling == GatePooling::WholeWindowLegacy ? 0 : layer_config.causal_chunk_count;
   return make_chunk_layout(sequence_length, layer_config.n_fft, layout_chunk_count);
-}
-
-mx::array xavier_uniform(const mx::Shape& shape, int fan_in, int fan_out, unsigned seed, mx::StreamOrDevice stream) {
-  const float bound = std::sqrt(6.0f / static_cast<float>(fan_in + fan_out));
-  return mx::random::uniform(-bound, bound, shape, mx::float32, mx::random::key(seed), stream);
-}
-
-mx::array fan_in_uniform(const mx::Shape& shape, int fan_in, unsigned seed, mx::StreamOrDevice stream) {
-  const float bound = 1.0f / std::sqrt(static_cast<float>(fan_in));
-  return mx::random::uniform(-bound, bound, shape, mx::float32, mx::random::key(seed), stream);
 }
 
 // (B, n, H*d) -> (H*B, n, d): heads become part of the batch so one FFT call serves them all.
@@ -66,30 +58,38 @@ mx::array per_head_pooled_queries(const mx::array& queries, const ChunkLayout& l
   return mx::reshape(head_major, {head_count, batch_size * chunk_count, d_head}, stream);
 }
 
-mx::array affine(const mx::array& input, const mx::array& weight, const mx::array& bias, mx::StreamOrDevice stream) {
-  return mx::add(mx::matmul(input, weight, stream), bias, stream);
-}
-
 void validate_forward_arguments(const SpectreLayerConfig& layer_config, const SpectreLayerParameters& parameters,
                                 const mx::array& hidden_states) {
-  validate_spectre_layer_config(layer_config);
+  validate_spectre_layer_parameters(layer_config, parameters);
   if (hidden_states.ndim() != 3 || hidden_states.shape(2) != layer_config.d_model) {
     throw std::invalid_argument("hidden_states must be (B, n, d_model = " + std::to_string(layer_config.d_model) + ")");
   }
   if (hidden_states.dtype() != mx::float32) {
     throw std::invalid_argument("hidden_states must be float32");
   }
-  const int projection_width = layer_config.head_count * d_head_of(layer_config);
-  if (parameters.query_weight.shape() != mx::Shape{layer_config.d_model, projection_width} ||
-      parameters.value_weight.shape() != mx::Shape{layer_config.d_model, projection_width} ||
-      parameters.output_weight.shape() != mx::Shape{layer_config.d_model, layer_config.d_model} ||
-      parameters.gate.layer_norm_weight.shape() != mx::Shape{layer_config.head_count, d_head_of(layer_config)} ||
-      parameters.gate.output_weight.shape(2) != 2 * bin_count_of(layer_config)) {
-    throw std::invalid_argument("layer parameters do not match the layer config");
-  }
+}
+
+const mx::array& find_layer_tensor(const NamedParameters& named_parameters, const std::string& prefix,
+                                   const std::string& tensor_name, const mx::Shape& expected_shape) {
+  return require_parameter(named_parameters, prefixed_name(prefix, tensor_name), expected_shape);
 }
 
 }  // namespace
+
+void validate_spectre_layer_parameters(const SpectreLayerConfig& layer_config, const SpectreLayerParameters& parameters) {
+  validate_spectre_layer_config(layer_config);
+  const int projection_width = layer_config.head_count * d_head_of(layer_config);
+  const bool projections_match = parameters.query_weight.shape() == mx::Shape{layer_config.d_model, projection_width} &&
+                                 parameters.value_weight.shape() == mx::Shape{layer_config.d_model, projection_width} &&
+                                 parameters.output_weight.shape() == mx::Shape{layer_config.d_model, layer_config.d_model};
+  const bool gate_matches =
+      parameters.gate.layer_norm_weight.shape() == mx::Shape{layer_config.head_count, d_head_of(layer_config)} &&
+      parameters.gate.output_weight.ndim() == 3 &&
+      parameters.gate.output_weight.shape(2) == 2 * bin_count_of(layer_config);
+  if (!projections_match || !gate_matches) {
+    throw std::invalid_argument("layer parameters do not match the layer config");
+  }
+}
 
 NamedParameters to_named_parameters(const SpectreLayerParameters& parameters) {
   return NamedParameters{
@@ -118,24 +118,21 @@ SpectreLayerParameters spectre_layer_parameters_from_named(const NamedParameters
   const int d_head = d_head_of(layer_config);
   const int hidden = layer_config.gate_hidden_width;
   const int bins = bin_count_of(layer_config);
-  auto find = [&](const std::string& name, const mx::Shape& shape) -> const mx::array& {
-    return require_parameter(named_parameters, prefixed_name(prefix, name), shape);
-  };
   return SpectreLayerParameters{
-      find("query_weight", {d_model, head_count * d_head}),
-      find("query_bias", {head_count * d_head}),
-      find("value_weight", {d_model, head_count * d_head}),
-      find("value_bias", {head_count * d_head}),
-      find("output_weight", {d_model, d_model}),
-      find("output_bias", {d_model}),
+      find_layer_tensor(named_parameters, prefix, "query_weight", {d_model, head_count * d_head}),
+      find_layer_tensor(named_parameters, prefix, "query_bias", {head_count * d_head}),
+      find_layer_tensor(named_parameters, prefix, "value_weight", {d_model, head_count * d_head}),
+      find_layer_tensor(named_parameters, prefix, "value_bias", {head_count * d_head}),
+      find_layer_tensor(named_parameters, prefix, "output_weight", {d_model, d_model}),
+      find_layer_tensor(named_parameters, prefix, "output_bias", {d_model}),
       SpectralGateParameters{
-          find("gate.layer_norm_weight", {head_count, d_head}),
-          find("gate.layer_norm_bias", {head_count, d_head}),
-          find("gate.hidden_weight", {head_count, d_head, hidden}),
-          find("gate.hidden_bias", {head_count, hidden}),
-          find("gate.output_weight", {head_count, hidden, 2 * bins}),
-          find("gate.output_bias", {head_count, 2 * bins}),
-          find("gate.modrelu_bias", {head_count, bins}),
+          find_layer_tensor(named_parameters, prefix, "gate.layer_norm_weight", {head_count, d_head}),
+          find_layer_tensor(named_parameters, prefix, "gate.layer_norm_bias", {head_count, d_head}),
+          find_layer_tensor(named_parameters, prefix, "gate.hidden_weight", {head_count, d_head, hidden}),
+          find_layer_tensor(named_parameters, prefix, "gate.hidden_bias", {head_count, hidden}),
+          find_layer_tensor(named_parameters, prefix, "gate.output_weight", {head_count, hidden, 2 * bins}),
+          find_layer_tensor(named_parameters, prefix, "gate.output_bias", {head_count, 2 * bins}),
+          find_layer_tensor(named_parameters, prefix, "gate.modrelu_bias", {head_count, bins}),
       },
   };
 }
