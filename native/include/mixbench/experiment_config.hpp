@@ -79,6 +79,32 @@ struct LeakageProbeConfig {
   std::string checkpoint_path;
 };
 
+// One mixer to measure in the `scaling` section.
+struct ScalingCaseConfig {
+  std::string label;
+  std::string mixer_name;
+  // The mixer's settings as YAML, with "{sequence_length}" substituted per length.
+  // Empty for a mixer without settings (softmax).
+  std::string settings_template;
+  // 0 means no limit. Softmax attention's backward materializes the n x n
+  // scores, so its case stops before it would exhaust memory.
+  int max_sequence_length = 0;
+  // When set, the performance test and the report hold the fitted time slope to it.
+  std::optional<double> maximum_time_slope;
+};
+
+// The `scaling` section, read by mixbench_scaling.
+struct ScalingBenchmarkConfig {
+  std::vector<int> sequence_lengths;
+  int batch_size = 1;
+  int d_model = 0;
+  int head_count = 0;
+  int warmup_runs = 1;
+  int timed_runs = 5;
+  std::string output_directory;
+  std::vector<ScalingCaseConfig> cases;
+};
+
 struct ExperimentConfig {
   // `methods:` children, as YAML text; each method parses its own (method_sections.hpp).
   MethodSections method_sections;
@@ -88,6 +114,7 @@ struct ExperimentConfig {
   std::optional<TrainingRunConfig> training;
   std::optional<EvaluationConfig> evaluation;
   std::optional<LeakageProbeConfig> leakage;
+  std::optional<ScalingBenchmarkConfig> scaling;
 };
 
 // Throws std::invalid_argument for an unknown key, a missing required key, or a
@@ -106,5 +133,6 @@ const TokenDataConfig& require_token_data(const ExperimentConfig& experiment);
 const TrainingRunConfig& require_training_run(const ExperimentConfig& experiment);
 const EvaluationConfig& require_evaluation(const ExperimentConfig& experiment);
 const LeakageProbeConfig& require_leakage(const ExperimentConfig& experiment);
+const ScalingBenchmarkConfig& require_scaling(const ExperimentConfig& experiment);
 
 }  // namespace mixbench

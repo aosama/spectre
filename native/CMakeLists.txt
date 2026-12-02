@@ -75,6 +75,15 @@ set(MIXBENCH_TEST_LIBRARIES "")
 include(methods/softmax_attention/method.cmake)
 include(methods/spectre/method.cmake)
 
+# The scaling benchmark (Issue #5, T4.2) is not an attention method, so it lives
+# under src/bench and is wired here rather than in a method.cmake. Its test suite
+# is the performance-measurement suite, which the presets exclude and run explicitly.
+set(MIXBENCH_BENCH_SOURCES
+  ${CMAKE_CURRENT_LIST_DIR}/src/bench/scaling_report.cpp
+  ${CMAKE_CURRENT_LIST_DIR}/src/bench/scaling_benchmark.cpp)
+set(MIXBENCH_BENCH_TEST_SOURCES
+  ${CMAKE_CURRENT_LIST_DIR}/tests/performance/test_scaling_benchmark.cpp)
+
 add_library(mixbench_core STATIC
   src/math/activations.cpp
   src/math/affine.cpp
@@ -100,7 +109,8 @@ add_library(mixbench_core STATIC
   src/eval/perplexity.cpp
   src/eval/leakage_probe.cpp
   src/cli/command_line.cpp
-  ${MIXBENCH_METHOD_SOURCES})
+  ${MIXBENCH_METHOD_SOURCES}
+  ${MIXBENCH_BENCH_SOURCES})
 target_include_directories(mixbench_core PUBLIC include ${MIXBENCH_METHOD_INCLUDE_DIRECTORIES})
 target_link_libraries(mixbench_core PUBLIC mlx PRIVATE yaml-cpp::yaml-cpp mixbench_warnings)
 
@@ -152,10 +162,14 @@ mixbench_add_test_suite(mixbench_component_tests component
   tests/component/test_leakage_probe.cpp
   ${MIXBENCH_COMPONENT_TEST_SOURCES})
 
-# Measurements print numbers and assert nothing; the presets exclude the label, so run them explicitly:
+# Measurements run one real forward+backward per case; they assert only robust
+# structural invariants (all cases measured, slopes finite, softmax grows faster
+# than a fixed-window mixer) and never a device-specific slope threshold, which
+# would flake. The label is excluded from the presets, so run it explicitly:
 #   ctest --test-dir build/<preset> -L performance-measurement -E "/gpu$" -V
 mixbench_add_test_suite(mixbench_performance_measurement_tests performance-measurement
-  ${MIXBENCH_PERFORMANCE_MEASUREMENT_TEST_SOURCES})
+  ${MIXBENCH_PERFORMANCE_MEASUREMENT_TEST_SOURCES}
+  ${MIXBENCH_BENCH_TEST_SOURCES})
 
 add_executable(mixbench_train apps/mixbench_train.cpp)
 target_link_libraries(mixbench_train PRIVATE mixbench_core mixbench_warnings)
@@ -165,3 +179,9 @@ target_link_libraries(mixbench_eval PRIVATE mixbench_core mixbench_warnings)
 
 add_executable(mixbench_leakage apps/mixbench_leakage.cpp)
 target_link_libraries(mixbench_leakage PRIVATE mixbench_core mixbench_warnings)
+
+# T4.2: the scaling-benchmark CLI. --config bench-scaling.yaml times forward and
+# backward at growing lengths, writes scaling.csv + scaling.md, and prints the
+# slope table against each case's ceiling.
+add_executable(mixbench_scaling apps/mixbench_scaling.cpp)
+target_link_libraries(mixbench_scaling PRIVATE mixbench_core mixbench_warnings)

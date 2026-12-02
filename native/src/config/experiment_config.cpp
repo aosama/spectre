@@ -14,8 +14,8 @@ namespace mixbench {
 
 namespace {
 
-constexpr std::array<std::string_view, 7> kTopLevelKeys = {
-    "compute", "gpt2", "data", "methods", "training", "eval", "leakage"};
+constexpr std::array<std::string_view, 8> kTopLevelKeys = {
+    "compute", "gpt2", "data", "methods", "training", "eval", "leakage", "scaling"};
 
 constexpr std::array<std::string_view, 2> kComputeKeys = {"device", "matmul_precision"};
 constexpr std::array<std::string_view, 2> kGpt2Keys = {"head_count", "weights_path"};
@@ -43,6 +43,11 @@ constexpr std::array<std::string_view, 21> kTrainingKeys = {
     "residual_dropout",
     "attention_dropout"};
 constexpr std::array<std::string_view, 4> kEvalKeys = {"mixer", "split", "micro_batch", "checkpoint_path"};
+constexpr std::array<std::string_view, 8> kScalingKeys = {"sequence_lengths", "batch_size",  "d_model",
+                                                          "head_count",       "warmup_runs", "timed_runs",
+                                                          "output_directory", "cases"};
+constexpr std::array<std::string_view, 5> kScalingCaseKeys = {"label", "mixer", "settings", "max_sequence_length",
+                                                              "maximum_time_slope"};
 constexpr std::array<std::string_view, 6> kLeakageKeys = {"mixer",          "split",          "block_count",
                                                           "split_position", "prefix_lengths", "checkpoint_path"};
 
@@ -311,6 +316,64 @@ LeakageProbeConfig read_leakage(const YAML::Node& section) {
   return leakage;
 }
 
+ScalingCaseConfig read_scaling_case(const YAML::Node& case_node) {
+  if (!case_node.IsMap()) {
+    throw std::invalid_argument("each scaling case must be a mapping");
+  }
+  reject_unknown_keys(case_node, "scaling case", kScalingCaseKeys);
+  ScalingCaseConfig scaling_case;
+  scaling_case.label = read_text(case_node, "scaling case", "label");
+  scaling_case.mixer_name = read_mixer_name(case_node, "scaling case");
+  if (scaling_case.label.empty()) {
+    throw std::invalid_argument("a scaling case needs a non-empty label");
+  }
+  if (case_node["settings"]) {
+    if (!case_node["settings"].IsMap()) {
+      throw std::invalid_argument("scaling case settings must be a mapping");
+    }
+    scaling_case.settings_template = YAML::Dump(case_node["settings"]);
+  }
+  if (case_node["max_sequence_length"]) {
+    scaling_case.max_sequence_length = read_int(case_node, "scaling case", "max_sequence_length");
+    require_positive(scaling_case.max_sequence_length, "max_sequence_length");
+  }
+  if (case_node["maximum_time_slope"]) {
+    scaling_case.maximum_time_slope = read_double(case_node, "scaling case", "maximum_time_slope");
+    if (!(*scaling_case.maximum_time_slope > 0.0)) {
+      throw std::invalid_argument("maximum_time_slope must be positive");
+    }
+  }
+  return scaling_case;
+}
+
+ScalingBenchmarkConfig read_scaling(const YAML::Node& section) {
+  reject_unknown_keys(section, "scaling", kScalingKeys);
+  ScalingBenchmarkConfig benchmark;
+  benchmark.sequence_lengths = read_positive_int_list(section, "scaling", "sequence_lengths");
+  benchmark.batch_size = read_int(section, "scaling", "batch_size");
+  benchmark.d_model = read_int(section, "scaling", "d_model");
+  benchmark.head_count = read_int(section, "scaling", "head_count");
+  benchmark.warmup_runs = read_int(section, "scaling", "warmup_runs");
+  benchmark.timed_runs = read_int(section, "scaling", "timed_runs");
+  benchmark.output_directory = read_text(section, "scaling", "output_directory");
+  require_positive(benchmark.batch_size, "batch_size");
+  require_positive(benchmark.d_model, "d_model");
+  require_positive(benchmark.head_count, "head_count");
+  require_non_negative(benchmark.warmup_runs, "warmup_runs");
+  require_positive(benchmark.timed_runs, "timed_runs");
+  if (benchmark.d_model % benchmark.head_count != 0 || benchmark.output_directory.empty()) {
+    throw std::invalid_argument("scaling head_count must divide d_model and output_directory must be non-empty");
+  }
+  const YAML::Node cases_node = require_key(section, "scaling", "cases");
+  if (!cases_node.IsSequence() || cases_node.size() == 0) {
+    throw std::invalid_argument("scaling cases must be a non-empty list");
+  }
+  for (const YAML::Node& case_node : cases_node) {
+    benchmark.cases.push_back(read_scaling_case(case_node));
+  }
+  return benchmark;
+}
+
 template <typename section_type>
 const section_type& require_section(const std::optional<section_type>& section, const char* section_name) {
   if (!section) {
@@ -364,6 +427,9 @@ ExperimentConfig parse_experiment_config(const std::string& yaml_text) {
   if (document["leakage"]) {
     experiment.leakage = read_leakage(require_mapping(document, "leakage"));
   }
+  if (document["scaling"]) {
+    experiment.scaling = read_scaling(require_mapping(document, "scaling"));
+  }
   return experiment;
 }
 
@@ -399,6 +465,10 @@ const TokenDataConfig& require_token_data(const ExperimentConfig& experiment) {
 
 const TrainingRunConfig& require_training_run(const ExperimentConfig& experiment) {
   return require_section(experiment.training, "training");
+}
+
+const ScalingBenchmarkConfig& require_scaling(const ExperimentConfig& experiment) {
+  return require_section(experiment.scaling, "scaling");
 }
 
 const LeakageProbeConfig& require_leakage(const ExperimentConfig& experiment) {

@@ -1,0 +1,52 @@
+# T4.2 scaling benchmark — the north star: prove SPECTRE is sub-quadratic while
+# softmax attention is quadratic. One GPT-2-shaped attention block per case,
+# with random weights, timed over forward + backward at growing sequence
+# lengths. No real weights or data are needed: the bench builds the layer the
+# same way the training harness does (see scaling_benchmark.cpp).
+#
+# Run:  native/mixbench_scaling --config native/configs/bench-scaling.yaml
+# It writes scaling.csv and scaling.md into output_directory and prints the
+# slope table. The GPU is the intended device (the complexity claim is a GPU
+# claim); the perf test in native/tests/performance exercises the engine on CPU.
+#
+# n_fft values are all powers of two (1024..65536), which SPECTRE requires.
+compute:
+  device: gpu
+scaling:
+  sequence_lengths: [1024, 2048, 4096, 8192, 16384, 32768, 65536]
+  batch_size: 1
+  d_model: 768
+  head_count: 12
+  warmup_runs: 2
+  timed_runs: 5
+  output_directory: runs/scaling
+  cases:
+    # Fixed 1024-token window: O(n) work, so it should scale near-linearly.
+    - label: "spectre fixed N=1024"
+      mixer: spectre
+      maximum_time_slope: 1.15
+      settings:
+        d_model: 768
+        head_count: 12
+        n_fft: 1024
+        gate_hidden_width: 64
+        causal_chunk_count: 4
+        gate_pooling: causal_prefix_mean
+    # Full-context kernel (N = n): the kernel grows with the window, so it is
+    # O(n log n). This is the case the 1.3 ceiling holds.
+    - label: "spectre full-context N=n"
+      mixer: spectre
+      maximum_time_slope: 1.3
+      settings:
+        d_model: 768
+        head_count: 12
+        n_fft: "{sequence_length}"
+        gate_hidden_width: 64
+        causal_chunk_count: 4
+        gate_pooling: causal_prefix_mean
+    # Softmax attention: the n x n score matrix is quadratic, so its time grows
+    # faster than either SPECTRE case as n grows. MLX's fused SDPA keeps memory
+    # near-linear (no O(n^2) materialization), so it runs the full range just
+    # like the SPECTRE cases and shows its true quadratic exponent.
+    - label: "softmax attention"
+      mixer: softmax

@@ -145,6 +145,36 @@ TEST(ExperimentConfig, should_load_the_shipped_recipes) {
   EXPECT_EQ(cotraining.training->early_stop_patience, 3);
 }
 
+TEST(ExperimentConfig, should_load_the_scaling_benchmark_config) {
+  const std::filesystem::path config_directory(MIXBENCH_CONFIG_DIR);
+  const mixbench::ExperimentConfig benchmark =
+      mixbench::load_experiment_config(config_directory / "bench-scaling.yaml");
+  const mixbench::ScalingBenchmarkConfig scaling = mixbench::require_scaling(benchmark);
+  ASSERT_EQ(scaling.sequence_lengths.size(), 7u);
+  ASSERT_EQ(scaling.cases.size(), 3u);
+  EXPECT_EQ(scaling.d_model, 768);
+  EXPECT_EQ(scaling.head_count, 12);
+  EXPECT_EQ(scaling.output_directory, "runs/scaling");
+
+  const mixbench::ScalingCaseConfig& fixed_window = scaling.cases[0];
+  EXPECT_EQ(fixed_window.mixer_name, "spectre");
+  EXPECT_NE(fixed_window.settings_template.find("n_fft: 1024"), std::string::npos);
+  ASSERT_TRUE(fixed_window.maximum_time_slope.has_value());
+  EXPECT_DOUBLE_EQ(*fixed_window.maximum_time_slope, 1.15);
+
+  const mixbench::ScalingCaseConfig& full_context = scaling.cases[1];
+  // The length placeholder is threaded through the settings so the bench can
+  // substitute it per length; libyaml quotes it on dump, so search for the name.
+  EXPECT_NE(full_context.settings_template.find("sequence_length"), std::string::npos);
+  ASSERT_TRUE(full_context.maximum_time_slope.has_value());
+  EXPECT_DOUBLE_EQ(*full_context.maximum_time_slope, 1.3);
+
+  const mixbench::ScalingCaseConfig& attention = scaling.cases[2];
+  EXPECT_EQ(attention.mixer_name, "softmax");
+  EXPECT_EQ(attention.max_sequence_length, 0);  // 0 means no cap; MLX's fused SDPA is memory-linear
+  EXPECT_FALSE(attention.maximum_time_slope.has_value());  // attention's slope is reported, not judged
+}
+
 namespace {
 
 const char* const kLeakageYaml = R"(
