@@ -51,6 +51,19 @@ TEST(LeakageVerdict, should_flag_a_length_dependent_layout) {
   EXPECT_EQ(mixbench::leakage_verdict(report).rfind("NOT PREFIX-CONSISTENT", 0), 0u);
 }
 
+TEST(LeakageVerdict, should_accept_the_measured_gpu_gemm_prefix_gap) {
+  mixbench::LeakageReport report = honest_report();
+  report.prefix_logit_change = 0.005806;  // stock GPT-2 small, 24 WikiText blocks, GPU
+  EXPECT_TRUE(mixbench::is_causal_consistent(report));
+}
+
+TEST(LeakageVerdict, should_reject_a_prefix_gap_just_past_the_rounding_allowance) {
+  const mixbench::LeakageThresholds thresholds;
+  mixbench::LeakageReport report = honest_report();
+  report.prefix_logit_change = thresholds.prefix_change_tolerance + 1e-6;
+  EXPECT_EQ(mixbench::leakage_verdict(report, thresholds).rfind("NOT PREFIX-CONSISTENT", 0), 0u);
+}
+
 TEST(LeakageVerdict, should_accept_values_exactly_at_each_threshold) {
   const mixbench::LeakageThresholds thresholds;
   mixbench::LeakageReport report = honest_report();

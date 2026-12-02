@@ -6,9 +6,22 @@
 # the profiler's mlx_perf — plus MLX and yaml-cpp, and compiles the harness in
 # ../../apps/mixbench_gpu_profile.cpp.
 #
-# Configure + build (all paths default to this machine's standard locations;
-# override any with -D...):
-#   cmake -S native/tools/gpu_profile -B native/tools/gpu_profile/build
+# Configure, build, run. Each path is a required cache variable, not a default:
+# this tool links a prebuilt mixbench_core and a separately-built profiler, and
+# their locations are machine-specific, so they must be passed on the command
+# line. No path is baked in as a CACHE default, so the file stays portable.
+#
+#   MIXBENCH_GPU_PROFILE_MLX_DIR        MLX install prefix (optional). Omit it
+#                                       when find_package(MLX) already succeeds.
+#   MIXBENCH_GPU_PROFILE_MLX_PERF_SRC   profiler source tree (contains src/ headers)
+#   MIXBENCH_GPU_PROFILE_MLX_PERF_BUILD profiler build tree (contains libmlx_perf.a)
+#   MIXBENCH_GPU_PROFILE_BUILD_DIR      mixbench build tree (ci or dev)
+#
+# Example:
+#   cmake -S native/tools/gpu_profile -B native/tools/gpu_profile/build \
+#     -DMIXBENCH_GPU_PROFILE_MLX_PERF_SRC=/path/profiler \
+#     -DMIXBENCH_GPU_PROFILE_MLX_PERF_BUILD=/path/profiler/build \
+#     -DMIXBENCH_GPU_PROFILE_BUILD_DIR=native/build/ci
 #   cmake --build native/tools/gpu_profile/build
 # Run:
 #   native/tools/gpu_profile/build/mixbench_gpu_profile --output-dir runs/gpu_profile
@@ -50,7 +63,12 @@ add_library(mlx_perf STATIC IMPORTED)
 set_target_properties(mlx_perf PROPERTIES IMPORTED_LOCATION "${MIXBENCH_GPU_PROFILE_MLX_PERF_BUILD}/libmlx_perf.a")
 
 # --- yaml-cpp: mixbench_core's only non-MLX dependency ---
-set(MIXBENCH_GPU_PROFILE_BUILD_DIR "" CACHE PATH "mixbench build tree (ci or dev)")
+# Release archives are libyaml-cpp.a. A Debug tree names the same library
+# libyaml-cppd.a, so a dev build needs -DMIXBENCH_GPU_PROFILE_YAML_CPP_LIB
+# pointed at that file. The configure example at the top of this file uses the
+# Release ci tree, where the archive keeps the name libyaml-cpp.a.
+set(MIXBENCH_GPU_PROFILE_BUILD_DIR "" CACHE PATH
+  "mixbench build tree that contains libmixbench_core.a and libyaml-cpp.a")
 set(MIXBENCH_GPU_PROFILE_YAML_CPP_LIB "${MIXBENCH_GPU_PROFILE_BUILD_DIR}/_deps/yaml-cpp-build/libyaml-cpp.a"
   CACHE FILEPATH "path to libyaml-cpp.a")
 set(MIXBENCH_GPU_PROFILE_YAML_CPP_INCLUDE "${MIXBENCH_GPU_PROFILE_BUILD_DIR}/_deps/yaml-cpp-src/include"

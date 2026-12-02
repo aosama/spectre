@@ -109,6 +109,7 @@ add_library(mixbench_core STATIC
   src/eval/perplexity.cpp
   src/eval/leakage_probe.cpp
   src/cli/command_line.cpp
+  src/cli/gpu_profile_arguments.cpp
   ${MIXBENCH_METHOD_SOURCES}
   ${MIXBENCH_BENCH_SOURCES})
 target_include_directories(mixbench_core PUBLIC include ${MIXBENCH_METHOD_INCLUDE_DIRECTORIES})
@@ -153,6 +154,7 @@ mixbench_add_test_suite(mixbench_unit_tests unit
   tests/unit/test_checkpoint.cpp
   tests/unit/test_trainer.cpp
   tests/unit/test_leakage_probe.cpp
+  tests/unit/test_gpu_profile_arguments.cpp
   ${MIXBENCH_UNIT_TEST_SOURCES})
 
 # Component tests exercise several modules against committed fixtures from the Python reference.

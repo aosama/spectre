@@ -34,11 +34,16 @@ struct LeakageProbeSettings {
   unsigned tail_seed = 11;
 };
 
-// Verdict thresholds, the Python probe's.
+// Verdict thresholds. Test D stays at the Python probe's 1e-4: on stock GPT-2
+// that change is 0 on CPU and GPU, so a nonzero tail really is a future read.
+// Test E is wider. A GPU float32 GEMM for some row counts does not match the
+// slice of a longer product, and twelve GPT-2 layers turn a ~1e-5 matmul gap
+// into a ~6e-3 logit gap. The length-relative chunk layout this test exists
+// to catch moved logits by ~2. 1e-1 sits between those, so rounding does not
+// block a causal mixer and a layout bug still fails.
 struct LeakageThresholds {
   double future_change_tolerance = 1e-4;
-  // float32 logits through 12 layers; a layout bug moves them by ~1.
-  double prefix_change_tolerance = 1e-3;
+  double prefix_change_tolerance = 1e-1;
   // Below this the model predicts token 1 from token 0 alone better than any causal model can.
   double honest_position0_loss_floor = 1.0;
 };

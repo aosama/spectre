@@ -9,6 +9,10 @@
 // compute. The graph is built the way the scaling bench builds every method:
 // random GPT-2-shaped softmax-attention tensors for one block, handed to the
 // mixer's own transplant_block, so SPECTRE runs its real kernels.
+//
+// This tool measures exactly one mixer layer. build_fresh_graph() calls the
+// mixer once at layer index 0; no option changes how many layers the graph
+// contains. The measurement it writes is therefore a single-layer profile.
 
 #include <algorithm>
 #include <chrono>
@@ -36,6 +40,7 @@
 #include "timeline_console.h"
 
 #include "mixbench/gpt2_architecture.hpp"
+#include "mixbench/gpu_profile_arguments.hpp"
 #include "mixbench/mixer_registry.hpp"
 #include "mixbench/method_sections.hpp"
 #include "mixbench/named_parameters.hpp"
@@ -75,72 +80,6 @@ class SpectreForwardGraphFactory : public mlx_perf::GraphFactory {
   mx::array input_;
   mx::StreamOrDevice stream_;
 };
-
-// Parsed command line. Every field has a sensible default, so the app runs with
-// no arguments against a modest SPECTRE block.
-struct GpuProfileArguments {
-  std::string output_directory = "runs/gpu_profile";
-  std::string variant_name = "spectre";
-  std::string report_title = "SPECTRE forward — GPU kernel profile";
-  int sequence_length = 2048;
-  int n_fft = 1024;
-  int head_count = 12;
-  int d_model = 768;
-  int layer_count = 1;
-};
-
-void print_usage(const char* program) {
-  std::cerr << "Usage: " << program << " [options]\n"
-            << "  --output-dir DIR        where the report is written (default runs/gpu_profile)\n"
-            << "  --variant-name NAME      label in the report (default spectre)\n"
-            << "  --sequence-length N      tokens in the block (default 2048)\n"
-            << "  --n-fft F                spectral window, a power of two (default 1024)\n"
-            << "  --head-count H           attention heads (default 12)\n"
-            << "  --d-model D              hidden width (default 768)\n"
-            << "  --layers L               SPECTRE layers stacked in the graph (default 1)\n";
-}
-
-void fail_on_missing_value(const char* program, const std::string& flag) {
-  std::cerr << "missing value for " << flag << '\n';
-  print_usage(program);
-  std::exit(2);
-}
-
-GpuProfileArguments parse_arguments(int argc, char** argv) {
-  GpuProfileArguments args;
-  for (int index = 1; index < argc; ++index) {
-    const std::string flag = argv[index];
-    const auto next = [&](const std::string& which) -> std::string {
-      if (index + 1 >= argc) {
-        fail_on_missing_value(argv[0], which);
-      }
-      return argv[++index];
-    };
-    if (flag == "--output-dir") {
-      args.output_directory = next(flag);
-    } else if (flag == "--variant-name") {
-      args.variant_name = next(flag);
-    } else if (flag == "--sequence-length") {
-      args.sequence_length = std::stoi(next(flag));
-    } else if (flag == "--n-fft") {
-      args.n_fft = std::stoi(next(flag));
-    } else if (flag == "--head-count") {
-      args.head_count = std::stoi(next(flag));
-    } else if (flag == "--d-model") {
-      args.d_model = std::stoi(next(flag));
-    } else if (flag == "--layers") {
-      args.layer_count = std::stoi(next(flag));
-    } else if (flag == "--help" || flag == "-h") {
-      print_usage(argv[0]);
-      std::exit(0);
-    } else {
-      std::cerr << "unknown option " << flag << '\n';
-      print_usage(argv[0]);
-      std::exit(2);
-    }
-  }
-  return args;
-}
 
 // YAML text of the SPECTRE method section: the same settings the scaling bench
 // passes as `methods.spectre`. n_fft is fixed here (the profile is one fixed
@@ -253,7 +192,16 @@ std::unordered_map<int, mx::Stream> single_gpu_stream_map() {
 
 // Entry point, kept out of main() so it can be unit-tested like the other apps.
 int run_gpu_profile(int argc, char** argv) {
-  const GpuProfileArguments args = parse_arguments(argc, argv);
+  bool requested_help = false;
+  const std::optional<GpuProfileArguments> parsed =
+      parse_gpu_profile_arguments(argc, argv, std::cerr, &requested_help);
+  if (requested_help) {
+    return 0;
+  }
+  if (!parsed) {
+    return 2;  // bad invocation, not a measurement outcome
+  }
+  const GpuProfileArguments args = *parsed;
 
   // Build one SPECTRE block: the mixer from its YAML settings, random GPT-2-shaped
   // parameters, and the materialized input the forward runs over.
@@ -261,10 +209,13 @@ int run_gpu_profile(int argc, char** argv) {
   const std::shared_ptr<const TokenMixer> mixer = make_token_mixer("spectre", method_sections);
   const mx::Stream stream = mx::default_stream(mx::default_device());
 
+  // layer_count is 1 because the graph contains one mixer call, not because
+  // GPT-2 small has one block. The architecture is carried only for the mixer's
+  // own shape; the profile does not run the transformer stack.
   const Gpt2Architecture architecture{50257,          /*vocabulary_size*/
                                       args.sequence_length, /*context_length*/
                                       args.d_model,         /*d_model*/
-                                      args.layer_count,     /*layer_count*/
+                                      /*layer_count*/ 1,
                                       args.head_count,      /*head_count*/
                                       4 * args.d_model};    /*mlp_width*/
   const NamedParameters parameters = measured_layer_parameters(*mixer, architecture, stream);
@@ -281,7 +232,7 @@ int run_gpu_profile(int argc, char** argv) {
   const std::unordered_map<int, mx::Stream> stream_map = single_gpu_stream_map();
 
   std::cout << "measuring " << args.variant_name << " (n=" << args.sequence_length << ", n_fft=" << args.n_fft
-            << ", layers=" << args.layer_count << ") on " << stream.device.type << " ...\n";
+            << ", one layer) on " << stream.device.type << " ...\n";
   const mlx_perf::VariantMeasurement measurement = mlx_perf::measure_variant(args.variant_name, factory, stream_map);
 
   std::cout << "\n";
