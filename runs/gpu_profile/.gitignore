@@ -1,0 +1,4 @@
+# The machine-readable measurement JSON is the deliverable (like scaling.csv).
+# The rendered HTML report and Graphviz DOT are regenerable, so they are ignored.
+*.html
+*.dot
