@@ -24,5 +24,5 @@ arch: official-causal-r10 (checkpoint best-official-causal-r10.pt, budget 40 min
 [heartbeat]   1.4% step 10/730 epoch 0 loss 5.5928 elapsed 83s ETA 99m56s
 [heartbeat]   1.5% step 11/730 epoch 0 loss 3.6748 elapsed 88s ETA 96m40s
 [heartbeat]   1.6% step 12/730 epoch 0 loss 1.8691 elapsed 94s ETA 93m58s
-/Users/ahmedhamdy/.local/share/uv/python/cpython-3.13.14-macos-aarch64-none/lib/python3.13/multiprocessing/resource_tracker.py:479: UserWarning: resource_tracker: There appear to be 1 leaked semaphore objects to clean up at shutdown: {'/mp-0zwee74w'}
+~/.local/share/uv/python/cpython-3.13.14-macos-aarch64-none/lib/python3.13/multiprocessing/resource_tracker.py:479: UserWarning: resource_tracker: There appear to be 1 leaked semaphore objects to clean up at shutdown: {'/mp-0zwee74w'}
   warnings.warn(
