@@ -26,12 +26,12 @@ causal_chunk_count: 2
 
 TEST(MixerRegistry, should_list_every_registered_mixer_in_a_stable_order) {
   EXPECT_EQ(mixbench::registered_mixer_names(),
-            (std::vector<std::string>{"softmax", "spectre", "caracal", "layered"}));
+            (std::vector<std::string>{"softmax", "spectre", "caracal", "layered", "hedgehog"}));
 }
 
 TEST(MixerRegistry, should_build_every_registered_mixer_under_its_own_name) {
   const mixbench::MethodSections method_sections = {
-      {"spectre", kSpectreSection}, {"caracal", "d_model: 8\nhead_count: 2\n"}, {"layered", kLayeredSection}};
+      {"spectre", kSpectreSection}, {"caracal", "d_model: 8\nhead_count: 2\n"}, {"layered", kLayeredSection}, {"hedgehog", "window_size: 64\n"}};
   for (const std::string& mixer_name : mixbench::registered_mixer_names()) {
     EXPECT_EQ(mixbench::make_token_mixer(mixer_name, method_sections)->name(), mixer_name);
   }
@@ -44,7 +44,7 @@ TEST(MixerRegistry, should_reject_an_unknown_name_and_list_the_registered_ones) 
   } catch (const std::invalid_argument& error) {
     const std::string message = error.what();
     EXPECT_NE(message.find("hyena"), std::string::npos);
-    EXPECT_NE(message.find("softmax, spectre, caracal, layered"), std::string::npos);
+    EXPECT_NE(message.find("softmax, spectre, caracal, layered, hedgehog"), std::string::npos);
   }
   EXPECT_THROW(mixbench::make_token_mixer("", {}), std::invalid_argument);
 }

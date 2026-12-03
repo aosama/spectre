@@ -1,0 +1,45 @@
+# E1 (#27): Hedgehog linear attention + a 64-token sliding softmax window (LoLCATs Eq. 6),
+# every attention block swapped, with the E0.1 control's recipe unchanged (train-softmax-control.yaml:
+# same data, steps, schedule, dropout, frozen backbone), so the only difference is the mixer.
+# Trainable: each block's Q/K/V/O plus the two feature maps and the per-head window gate.
+#
+# This is the "stage B only" starting point. The attention-transfer stage that trains the feature
+# maps and gates against the softmax teacher first belongs to #26; run it before this recipe
+# when it exists, and point it at the same checkpoint tensors.
+#
+# Run:  native/build/dev-local/mixbench_train --config native/configs/train-hedgehog-w64.yaml
+compute:
+  device: gpu
+  matmul_precision: float32
+gpt2:
+  head_count: 12
+  weights_path: weights/gpt2-small.safetensors
+data:
+  tokens_path: data/wikitext2-gpt2-tokens.safetensors
+methods:
+  hedgehog:
+    window_size: 64                     # w in Eq. 6; the current token is inside the window
+    feature_map_init: kaiming           # kaiming (LoLCATs default) or identity
+    window_gate_initial_value: 0.1      # gamma = sigmoid(logit), logit starts at -2.197
+training:
+  mixer: hedgehog
+  cotraining: false
+  resume: false
+  micro_batch: 8
+  accumulation_steps: 4
+  max_epochs: 8
+  warmup_steps: 100
+  learning_rate_peak: 0.0003
+  learning_rate_floor: 0.00002
+  weight_decay: 0.05
+  gradient_clip_norm: 1.0
+  early_stop_patience: 2
+  wall_clock_budget_seconds: 21600
+  save_every_steps: 25
+  log_every_steps: 25
+  seed: 42
+  checkpoint_directory: checkpoints
+  run_name: hedgehog-w64-frozen
+  embedding_dropout: 0.1
+  residual_dropout: 0.1
+  attention_dropout: 0.0

@@ -4,6 +4,7 @@
 
 #include "mixbench/caracal/caracal_mixer.hpp"
 #include "mixbench/layered_mixer.hpp"
+#include "mixbench/hedgehog_linear_attention/hedgehog_mixer.hpp"
 #include "mixbench/softmax_attention/softmax_attention.hpp"
 #include "mixbench/spectre/spectre_mixer.hpp"
 
@@ -25,6 +26,7 @@ constexpr RegisteredMixer kRegisteredMixers[] = {
     {"spectre", &spectre::make_spectre_mixer},
     {"caracal", &caracal::make_caracal_mixer},
     {"layered", &make_layered_mixer},
+    {"hedgehog", &hedgehog_linear_attention::make_hedgehog_mixer},
 };
 
 std::string registered_names_text() {
