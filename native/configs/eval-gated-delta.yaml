@@ -1,0 +1,26 @@
+# E2 (#28): WikiText-2 test perplexity of GPT-2 small with every attention block swapped for Gated
+# DeltaNet. With checkpoint_path empty this is the zero-shot swapped model (GPT-2's Q/K/V/O, gates at
+# their initial values, output gate 1). After distillation, point checkpoint_path at
+# checkpoints/e2-gated-delta.stage-C.safetensors (run_name of distill-gated-delta.yaml).
+#
+# Run:  native/build/dev-local/mixbench_eval --config native/configs/eval-gated-delta.yaml
+compute:
+  device: gpu
+  matmul_precision: float32
+gpt2:
+  head_count: 12
+  weights_path: weights/gpt2-small.safetensors
+data:
+  tokens_path: data/wikitext2-gpt2-tokens.safetensors
+methods:
+  gated_delta:
+    chunk_size: 64
+    shortest_half_life_tokens: 16
+    longest_half_life_tokens: 1024
+    initial_write_strength: 0.5
+    initial_readout_scale: 1.0
+eval:
+  mixer: gated_delta
+  split: test
+  micro_batch: 8
+  checkpoint_path: ""

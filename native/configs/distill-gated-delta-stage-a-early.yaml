@@ -1,0 +1,55 @@
+# E2 (#28) early experiment, before spending on stages B and C: stage A of distill-gated-delta.yaml on
+# about 5M WikiText-103 tokens (153 steps of 32768), same groups and rates, its own run name so its
+# checkpoints never mix with the full run's. Compare the per-layer relMSE and the validation KL and
+# perplexity with E1's stage A at the same token count, and with the w = 64 zero-shot window
+# (eval-window-64-zeroshot.yaml). If the deep layers stay well above Hedgehog's relMSE, try
+# distill-gated-delta-window-hybrid.yaml before B and C. The step lines also give tok/s, which sizes
+# the full recipe's wall clock. (E1 matches before the output projection and this after it, as
+# RADLADS does, so the two relMSE columns differ by the projection's own gain; the KL is comparable.)
+#
+# Run:  native/build/dev-local/mixbench_distill --config native/configs/distill-gated-delta-stage-a-early.yaml
+compute:
+  device: gpu
+  matmul_precision: float32
+gpt2:
+  head_count: 12
+  weights_path: weights/gpt2-small.safetensors
+data:
+  tokens_path: data/wikitext103-gpt2-tokens.safetensors
+methods:
+  gated_delta:
+    chunk_size: 64
+    shortest_half_life_tokens: 16
+    longest_half_life_tokens: 1024
+    initial_write_strength: 0.5
+    initial_readout_scale: 1.0
+distillation:
+  student:
+    mixer: gated_delta
+  micro_batch: 8
+  accumulation_steps: 4
+  seed: 42
+  resume: false
+  checkpoint_directory: checkpoints
+  run_name: e2-gated-delta-stage-a-early
+  save_every_steps: 25
+  wall_clock_budget_seconds: 3600
+  validation_block_count: 0
+  stages:
+    - name: A
+      enabled: true
+      objective: layer_output_matching
+      comparison_point: after_output_projection
+      budget_tokens: 5000000
+      warmup_steps: 50
+      weight_decay: 0.0
+      gradient_clip_norm: 1.0
+      log_every_steps: 10
+      validate_every_steps: 50
+      learning_rate_groups:
+        - name: gates
+          select: ["blocks.*.mixer.decay_*", "blocks.*.mixer.write_gate_*", "blocks.*.mixer.readout_scale",
+                   "blocks.*.mixer.output_gate_weight"]
+          peak: 1.0e-3
+          floor: 1.0e-5
+        - {name: projections, select: [mixer], peak: 1.0e-4, floor: 1.0e-5}

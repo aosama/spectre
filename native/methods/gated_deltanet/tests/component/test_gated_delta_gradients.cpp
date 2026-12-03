@@ -1,0 +1,175 @@
+// Gradient correctness gate for the Gated DeltaNet mixer: central finite differences against autodiff
+// for every tensor of the layer (GPT-2's QKV and output projections, W_a, dt_bias, A_log, W_b, b_beta,
+// the readout scale, the output gate) and for its input, on a tiny layer whose sequence spans three
+// chunks and a ragged tail, so the recursive block inverse, the carried state and the padding all
+// carry gradient. The backward is MLX autodiff through all of it, so it is proven here, not trusted.
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cmath>
+#include <numeric>
+#include <string>
+#include <vector>
+
+#include "mixbench/gated_deltanet/gated_delta_mixer.hpp"
+#include "mixbench/gpt2_architecture.hpp"
+#include "mlx_test_support.hpp"
+
+namespace mx = mlx::core;
+namespace support = mixbench::testing;
+namespace gated_deltanet = mixbench::gated_deltanet;
+
+namespace {
+
+constexpr int kDModel = 8;
+constexpr int kHeadCount = 2;
+constexpr int kChunk = 4;
+constexpr int kTokens = 11;  // chunks of 4, 4 and a padded 3
+constexpr float kStep = 1e-3f;
+constexpr int kSamplesPerTensor = 20;
+// Same pass rule as the SPECTRE gate (docs/deviations.md, T1.7): near-zero gradients are judged
+// against the tensor's own RMS because float32 loss noise dominates a per-entry relative error there.
+constexpr double kRelativeTolerance = 1e-2;
+
+class GatedDeltaGradients : public support::DeviceTest {};
+
+mixbench::Gpt2Architecture tiny_architecture() { return {0, 64, kDModel, 1, kHeadCount, 4 * kDModel}; }
+
+gated_deltanet::GatedDeltaSettings chunked_settings() {
+  gated_deltanet::GatedDeltaSettings settings;
+  settings.chunk_size = kChunk;
+  return settings;
+}
+
+struct TensorSet {
+  std::vector<std::string> names;  // mixer parameters in sorted-name order, then "input"
+  std::vector<std::vector<float>> host_values;
+  std::vector<mx::Shape> shapes;
+  std::vector<float> cotangent_values;
+};
+
+// The scale each tensor is drawn at. Every gate is randomized: a zero W_g or W_a would leave the
+// output gate or the data-dependent decay on a path whose bug no difference could see.
+float draw_scale(const std::string& name) {
+  if (name.find("readout_scale") != std::string::npos) return 0.3f;
+  if (name.find("decay_rate_log") != std::string::npos || name.find("_gate_bias") != std::string::npos) return 0.5f;
+  return 0.4f;
+}
+
+TensorSet make_tensors(const mx::Device& device) {
+  mixbench::NamedParameters parameters;
+  const std::string prefix = "blocks.0.mixer.";
+  parameters.emplace(prefix + "qkv_weight", mx::zeros({kDModel, 3 * kDModel}, mx::float32, device));
+  parameters.emplace(prefix + "qkv_bias", mx::zeros({3 * kDModel}, mx::float32, device));
+  parameters.emplace(prefix + "output_weight", mx::zeros({kDModel, kDModel}, mx::float32, device));
+  parameters.emplace(prefix + "output_bias", mx::zeros({kDModel}, mx::float32, device));
+  gated_deltanet::GatedDeltaMixer(chunked_settings()).transplant_block(parameters, 0, tiny_architecture(), device);
+  TensorSet probe_tensors;
+  unsigned seed = 400;
+  for (const auto& [name, tensor] : parameters) {
+    std::vector<float> random_entries = support::random_float_values(tensor.size(), seed++);
+    const bool is_readout_scale = name.find("readout_scale") != std::string::npos;
+    for (float& entry : random_entries) entry = (is_readout_scale ? 1.0f : 0.0f) + draw_scale(name) * entry;
+    probe_tensors.names.push_back(name);
+    probe_tensors.host_values.push_back(std::move(random_entries));
+    probe_tensors.shapes.push_back(tensor.shape());
+  }
+  probe_tensors.names.push_back("input");
+  probe_tensors.host_values.push_back(support::random_float_values(kTokens * kDModel, 7));
+  probe_tensors.shapes.push_back({1, kTokens, kDModel});
+  probe_tensors.cotangent_values = support::random_float_values(kTokens * kDModel, 8);
+  return probe_tensors;
+}
+
+std::vector<mx::array> to_device(const TensorSet& probe_tensors, const mx::Device& device) {
+  std::vector<mx::array> arrays;
+  for (std::size_t tensor_index = 0; tensor_index < probe_tensors.names.size(); ++tensor_index) {
+    arrays.push_back(support::to_device_array(probe_tensors.host_values[tensor_index], probe_tensors.shapes[tensor_index],
+                                              device));
+  }
+  return arrays;
+}
+
+// sum(mixer(input) * cotangent) as a function of every tensor. A functor rather than a lambda so one
+// definition serves both value_and_grad and each finite-difference probe.
+struct MixerLoss {
+  const TensorSet& probe_tensors;
+  mx::array cotangent;
+  const mx::Device& device;
+
+  std::vector<mx::array> operator()(const std::vector<mx::array>& arguments) const {
+    mixbench::NamedParameters named_parameters;
+    for (std::size_t tensor_index = 0; tensor_index + 1 < probe_tensors.names.size(); ++tensor_index) {
+      named_parameters.emplace(probe_tensors.names[tensor_index], arguments[tensor_index]);
+    }
+    const mx::array mixed = gated_deltanet::GatedDeltaMixer(chunked_settings())
+                                .mix(named_parameters, 0, tiny_architecture(), arguments.back(), {}, device);
+    return {mx::sum(mx::multiply(mixed, cotangent, device), false, device)};
+  }
+
+  float value_at(const std::vector<std::vector<float>>& entries_by_tensor) const {
+    TensorSet shifted = probe_tensors;
+    shifted.host_values = entries_by_tensor;
+    mx::array loss = (*this)(to_device(shifted, device))[0];
+    mx::eval(loss);
+    return loss.item<float>();
+  }
+};
+
+MixerLoss make_mixer_loss(const TensorSet& probe_tensors, const mx::Device& device) {
+  return MixerLoss{probe_tensors, support::to_device_array(probe_tensors.cotangent_values, {1, kTokens, kDModel}, device),
+                   device};
+}
+
+std::vector<mx::array> gradients_of(const TensorSet& probe_tensors, const mx::Device& device) {
+  std::vector<int> argument_numbers(probe_tensors.names.size());
+  std::iota(argument_numbers.begin(), argument_numbers.end(), 0);
+  return mx::value_and_grad(make_mixer_loss(probe_tensors, device), argument_numbers)(to_device(probe_tensors, device))
+      .second;
+}
+
+void expect_tensor_matches_finite_differences(const TensorSet& probe_tensors, const MixerLoss& loss,
+                                              std::size_t tensor_index, const std::vector<float>& autodiff) {
+  double sum_of_squares = 0.0;
+  for (const float entry : autodiff) sum_of_squares += static_cast<double>(entry) * entry;
+  const double tensor_rms = std::sqrt(sum_of_squares / autodiff.size());
+  const std::size_t element_count = probe_tensors.host_values[tensor_index].size();
+  const int sample_count = static_cast<int>(std::min<std::size_t>(kSamplesPerTensor, element_count));
+  for (int sample = 0; sample < sample_count; ++sample) {
+    const std::size_t entry = (element_count * sample) / sample_count;
+    std::vector<std::vector<float>> shifted = probe_tensors.host_values;
+    shifted[tensor_index][entry] += kStep;
+    const float loss_up = loss.value_at(shifted);
+    shifted[tensor_index][entry] -= 2 * kStep;
+    const float loss_down = loss.value_at(shifted);
+    const double finite_difference = (static_cast<double>(loss_up) - loss_down) / (2.0 * kStep);
+    EXPECT_NEAR(autodiff[entry], finite_difference, kRelativeTolerance * std::max(std::abs(finite_difference), tensor_rms))
+        << probe_tensors.names[tensor_index] << " entry " << entry << " (tensor rms " << tensor_rms << ")";
+  }
+}
+
+}  // namespace
+
+MIXBENCH_INSTANTIATE_DEVICE_TESTS(GatedDeltaGradients);
+
+TEST_P(GatedDeltaGradients, should_match_finite_differences_for_every_tensor_and_the_input) {
+  const TensorSet probe_tensors = make_tensors(GetParam());
+  ASSERT_EQ(probe_tensors.names.size(), 12U);  // four GPT-2 projections, seven new tensors, the input
+  const MixerLoss loss = make_mixer_loss(probe_tensors, GetParam());
+  const std::vector<mx::array> gradients = gradients_of(probe_tensors, GetParam());
+  for (std::size_t tensor_index = 0; tensor_index < probe_tensors.names.size(); ++tensor_index) {
+    expect_tensor_matches_finite_differences(probe_tensors, loss, tensor_index,
+                                             support::to_host_floats(gradients[tensor_index]));
+  }
+}
+
+TEST_P(GatedDeltaGradients, should_have_a_non_trivial_gradient_for_every_tensor) {
+  // Guards against a vacuous gate: a tensor whose gradient is identically zero cannot be checked by differences.
+  const TensorSet probe_tensors = make_tensors(GetParam());
+  const std::vector<mx::array> gradients = gradients_of(probe_tensors, GetParam());
+  for (std::size_t tensor_index = 0; tensor_index < probe_tensors.names.size(); ++tensor_index) {
+    float largest = 0.0f;
+    for (const float entry : support::to_host_floats(gradients[tensor_index])) largest = std::max(largest, std::abs(entry));
+    EXPECT_GT(largest, 1e-6f) << probe_tensors.names[tensor_index] << " has an identically zero gradient";
+  }
+}

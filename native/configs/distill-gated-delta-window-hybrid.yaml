@@ -1,0 +1,96 @@
+# E2 (#28) hybrid: Gated DeltaNet and a 64-token sliding softmax window (#25, E0.3) in alternating
+# blocks, the Gated DeltaNet paper's hybrid idea with no new kernel (the `layered` mixer). Even blocks
+# are Gated DeltaNet, odd blocks the window, so every block is sub-quadratic (#15). Same stages,
+# budgets and rates as distill-gated-delta.yaml (A 20M, B 40M, C 20M tokens on WikiText-103); the
+# window blocks have only GPT-2's Q/K/V/O, which the `mixer` groups train like the Gated DeltaNet ones.
+# Keep layer_mixers identical in any eval or leakage config of this checkpoint, or it will not load.
+#
+# Run:  native/build/dev-local/mixbench_distill --config native/configs/distill-gated-delta-window-hybrid.yaml
+compute:
+  device: gpu
+  matmul_precision: float32
+gpt2:
+  head_count: 12
+  weights_path: weights/gpt2-small.safetensors
+data:
+  tokens_path: data/wikitext103-gpt2-tokens.safetensors
+methods:
+  gated_delta:
+    chunk_size: 64
+    shortest_half_life_tokens: 16
+    longest_half_life_tokens: 1024
+    initial_write_strength: 0.5
+    initial_readout_scale: 1.0
+  sliding_window:
+    window_size: 64
+  layered:
+    layer_mixers: [gated_delta, sliding_window, gated_delta, sliding_window, gated_delta, sliding_window,
+                   gated_delta, sliding_window, gated_delta, sliding_window, gated_delta, sliding_window]
+distillation:
+  student:
+    mixer: layered
+  micro_batch: 8
+  accumulation_steps: 4
+  seed: 42
+  resume: false
+  checkpoint_directory: checkpoints
+  run_name: e2-gated-delta-window-hybrid
+  save_every_steps: 25
+  wall_clock_budget_seconds: 21600
+  validation_block_count: 0
+  stages:
+    - name: A
+      enabled: true
+      objective: layer_output_matching
+      comparison_point: after_output_projection
+      budget_tokens: 20000000
+      warmup_steps: 50
+      weight_decay: 0.0
+      gradient_clip_norm: 1.0
+      log_every_steps: 10
+      validate_every_steps: 100
+      learning_rate_groups:
+        - name: gates
+          select: ["blocks.*.mixer.decay_*", "blocks.*.mixer.write_gate_*", "blocks.*.mixer.readout_scale",
+                   "blocks.*.mixer.output_gate_weight"]
+          peak: 1.0e-3
+          floor: 1.0e-5
+        - {name: projections, select: [mixer], peak: 1.0e-4, floor: 1.0e-5}
+    - name: B
+      enabled: true
+      objective: logit_kl
+      budget_tokens: 40000000
+      warmup_steps: 50
+      weight_decay: 0.05
+      gradient_clip_norm: 1.0
+      log_every_steps: 10
+      validate_every_steps: 200
+      learning_rate_groups:
+        - name: gates
+          select: ["blocks.*.mixer.decay_*", "blocks.*.mixer.write_gate_*", "blocks.*.mixer.readout_scale",
+                   "blocks.*.mixer.output_gate_weight"]
+          peak: 1.0e-4
+          floor: 1.0e-5
+          weight_decay: 0.0
+        - {name: mixer, select: [mixer], peak: 1.0e-4, floor: 1.0e-5}
+        - {name: backbone, select: [backbone], peak: 1.0e-5, floor: 1.0e-5}   # flat, Issue #26
+    - name: C
+      enabled: true
+      objective: cross_entropy
+      budget_tokens: 20000000
+      warmup_steps: 50
+      weight_decay: 0.05
+      gradient_clip_norm: 1.0
+      log_every_steps: 10
+      validate_every_steps: 200
+      embedding_dropout: 0.1
+      residual_dropout: 0.1
+      learning_rate_groups:
+        - name: gates
+          select: ["blocks.*.mixer.decay_*", "blocks.*.mixer.write_gate_*", "blocks.*.mixer.readout_scale",
+                   "blocks.*.mixer.output_gate_weight"]
+          peak: 1.0e-4
+          floor: 1.0e-5
+          weight_decay: 0.0
+        - {name: mixer, select: [mixer], peak: 1.0e-4, floor: 1.0e-5}
+        - {name: backbone, select: [backbone], peak: 1.0e-5, floor: 1.0e-5}

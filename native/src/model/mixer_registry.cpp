@@ -3,6 +3,7 @@
 #include <stdexcept>
 
 #include "mixbench/caracal/caracal_mixer.hpp"
+#include "mixbench/gated_deltanet/gated_delta_mixer.hpp"
 #include "mixbench/layered_mixer_factory.hpp"
 #include "mixbench/hedgehog_linear_attention/hedgehog_mixer.hpp"
 #include "mixbench/sliding_window_attention/sliding_window_attention.hpp"
@@ -29,6 +30,7 @@ constexpr RegisteredMixer kRegisteredMixers[] = {
     {"layered", &make_layered_mixer},
     {"hedgehog", &hedgehog_linear_attention::make_hedgehog_mixer},
     {"sliding_window", &sliding_window_attention::make_sliding_window_mixer},
+    {"gated_delta", &gated_deltanet::make_gated_delta_mixer},
 };
 
 std::string registered_names_text() {

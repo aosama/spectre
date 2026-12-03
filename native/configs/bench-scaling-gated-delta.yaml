@@ -1,0 +1,26 @@
+# E2 (#28) scaling case for the Gated DeltaNet mixer (chunk 64): forward + backward time and peak
+# memory at growing lengths, next to softmax as the comparison curve. Expected: time and memory linear
+# in N (slope about 1.0), because the chunk-local solve is (N / C) * C^2 * d and the carried state is
+# (N / C) * d^2 per head; the one sequential part is the loop over N / C chunks, whose launch overhead
+# also grows linearly. Kept out of bench-scaling.yaml so each method's sweep is recorded separately.
+#
+# Run:  native/build/dev-local/mixbench_scaling --config native/configs/bench-scaling-gated-delta.yaml
+# Writes scaling.csv and scaling.md into output_directory.
+compute:
+  device: gpu
+scaling:
+  sequence_lengths: [512, 1024, 2048, 4096, 8192, 16384, 32768, 65536]
+  batch_size: 1
+  d_model: 768
+  head_count: 12
+  warmup_runs: 2
+  timed_runs: 5
+  output_directory: runs/scaling-gated-delta
+  cases:
+    - label: "gated delta C=64"
+      mixer: gated_delta
+      maximum_time_slope: 1.15
+      settings:
+        chunk_size: 64
+    - label: "softmax attention"
+      mixer: softmax
