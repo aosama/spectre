@@ -232,7 +232,7 @@ void run_one_step(DistillationRun& run, ProgressReporter& reporter, std::ostream
                            place.planned.step_count);
   // Dropout draws from MLX's global key; reseeding it from (seed, step) makes a
   // resumed run draw exactly what an uninterrupted one would have.
-  mx::random::seed(seed_for_counter(run.config.seed, run.completed_steps));
+  mx::random::seed(step_dropout_seed(run.config.seed, run.completed_steps));
   const BatchSelection selection{run.config.micro_batch, run.config.accumulation_steps, run.config.seed};
   const auto step_started = SteadyClock::now();
   const DistillationStepOutcome outcome = distillation_optimizer_step(
@@ -277,6 +277,7 @@ DistillationReport run_distillation(const ExperimentConfig& experiment, std::ost
                                   std::to_string(run.plan.total_steps) + " steps, " +
                                   std::to_string(run.plan.tokens_per_step) + " tokens per step");
   ProgressReporter reporter("distill", output, true);
+  reporter.begin_at_fraction(static_cast<double>(run.completed_steps) / static_cast<double>(run.plan.total_steps));
   [[maybe_unused]] const TrainingStopSignals stop_signals;
   std::string stop_reason = "completed";
   while (run.completed_steps < run.plan.total_steps) {

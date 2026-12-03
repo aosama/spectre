@@ -1,5 +1,6 @@
 #include "mixbench/trainer.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <functional>
@@ -340,6 +341,9 @@ TrainingReport run_training(const ExperimentConfig& experiment, std::ostream& ou
                                   std::to_string(blocks.validation.shape(0)) + " steps/epoch " +
                                   std::to_string(epoch_step_count));
   ProgressReporter reporter("train", output, true);
+  // A resume starts part-way through, so the ETA must be measured on this run's progress only.
+  reporter.begin_at_fraction(static_cast<double>(std::min(run.completed_steps, total_steps)) /
+                             static_cast<double>(total_steps));
   [[maybe_unused]] const TrainingStopSignals stop_signals;
   std::string stop_reason = "completed";
   while (run.completed_steps < total_steps) {

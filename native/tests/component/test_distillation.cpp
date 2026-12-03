@@ -196,6 +196,28 @@ TEST(Distillation, should_resume_in_the_middle_of_a_stage_bit_identically) {
                       resumed_directory.path() / "checkpoints" / "tiny.stage-B.safetensors");
 }
 
+// Before the reporter knew the starting fraction, the first heartbeat after a
+// resume divided ~0 s by the whole fraction done and printed "ETA 0m00s".
+TEST(Distillation, should_not_claim_an_eta_at_the_first_heartbeat_after_a_resume) {
+  const support::ScopedTempDirectory run_directory("mixbench_distill_resume_eta");
+  write_tiny_inputs(run_directory.path());
+  TinyDistillationRecipe recipe;
+  recipe.stages_yaml = whole_model_stage("C", "cross_entropy", 4, true);
+  recipe.stop_after_steps = 2;
+  std::ostringstream first_output;
+  ASSERT_EQ(distill_tiny(run_directory.path(), recipe, first_output).completed_steps, 2);
+  recipe.resume = true;
+  recipe.stop_after_steps = 0;
+  std::ostringstream resumed_output;
+  distill_tiny(run_directory.path(), recipe, resumed_output);
+  const std::string resumed_log = resumed_output.str();
+  const std::size_t heartbeat_start = resumed_log.find("[heartbeat] distill 50.0%");
+  ASSERT_NE(heartbeat_start, std::string::npos) << resumed_log;
+  const std::string first_heartbeat =
+      resumed_log.substr(heartbeat_start, resumed_log.find('\n', heartbeat_start) - heartbeat_start);
+  EXPECT_NE(first_heartbeat.find("ETA unknown"), std::string::npos) << first_heartbeat;
+}
+
 TEST(Distillation, should_log_tokens_per_second_and_validate_every_n_steps_and_at_the_stage_end) {
   const support::ScopedTempDirectory run_directory("mixbench_distill_logging");
   write_tiny_inputs(run_directory.path());
