@@ -118,6 +118,18 @@ TEST_P(LogitDivergenceTest, should_give_the_student_gradient_softmax_minus_teach
   EXPECT_EQ(support::to_host_floats(value_and_gradients.second[0]), (std::vector<float>{0.0f, 0.0f, 0.0f}));
 }
 
+// AdamW normalizes the gradient, so a rounding-level gradient at identical
+// logits would move an exact student off its teacher (the #26 wiring check).
+TEST_P(LogitDivergenceTest, should_give_an_exactly_zero_gradient_for_identical_logits) {
+  const mx::array logits =
+      support::to_device_array(support::random_float_values(3 * 257, 9), {3, 257}, GetParam());
+  const std::function<mx::array(const std::vector<mx::array>&)> divergence_function(mean_kl_of_student);
+  const auto value_and_gradients = mx::value_and_grad(divergence_function, std::vector<int>{1})({logits, logits});
+  EXPECT_EQ(support::to_host_floats(value_and_gradients.first)[0], 0.0f);
+  const std::vector<float> student_gradient = support::to_host_floats(value_and_gradients.second[0]);
+  EXPECT_EQ(student_gradient, std::vector<float>(student_gradient.size(), 0.0f));
+}
+
 TEST_P(LogitDivergenceTest, should_reject_mismatched_shapes_and_scalars) {
   const mx::array three_tokens = support::to_device_array({1.0f, 2.0f, 3.0f}, {1, 3}, GetParam());
   const mx::array four_tokens = support::to_device_array({1.0f, 2.0f, 3.0f, 4.0f}, {1, 4}, GetParam());
