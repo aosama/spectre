@@ -1,6 +1,6 @@
 # native — a C++20/MLX bench for sub-quadratic attention
 
-All new research code lives here (Issue #5). It is a bench for comparing attention replacements: a GPT-2 small harness, a trainer, perplexity evaluation and probes, with each paper's token mixer in its own folder under `methods/`. SPECTRE (arXiv:2502.18394) was the first method; softmax attention is the baseline. Python under `research/` is a frozen reference and is being retired, and `tools/` holds the Python exporters that still feed this folder.
+All new research code lives here (Issue #5). It is a bench for comparing attention replacements: a GPT-2 small harness, a trainer, perplexity evaluation and probes, with each paper's token mixer in its own folder under `methods/`. SPECTRE (arXiv:2502.18394) was the first method; softmax attention is the baseline. C++ is the only research language in the repo: the Python reference this port was checked against was removed in T6.1, and its results are kept in the committed fixtures below and in `docs/`.
 
 ## Requirements
 
@@ -84,21 +84,15 @@ While the research is unstable there is no GitHub Actions CI; a local gate repla
 pre-commit install --allow-missing-config
 ```
 
-On each commit, only the hooks relevant to the staged files run: `native/**` runs `cmake --workflow --preset dev` (build plus every test on CPU and GPU); Python under `research/` or `reproduction/` runs `uv run pytest -q`; every file is checked for developer home paths, merge-conflict markers, oversized files and valid YAML/JSON. Run everything by hand with `pre-commit run --all-files`. If MLX is only found through a `CMakeUserPresets.json` prefix, run `cmake --workflow --preset dev-local` yourself and commit with `git commit --no-verify`, or install MLX where CMake finds it by default.
+On each commit, only the hooks relevant to the staged files run: `native/**` runs `cmake --workflow --preset dev` (build plus every test on CPU and GPU); every file is checked for developer home paths, merge-conflict markers, oversized files and valid YAML/JSON. Run everything by hand with `pre-commit run --all-files`. If MLX is only found through a `CMakeUserPresets.json` prefix, run `cmake --workflow --preset dev-local` yourself and commit with `git commit --no-verify`, or install MLX where CMake finds it by default.
 
 ## Parity fixtures
 
-`native/methods/spectre/tests/fixtures/*.safetensors` are written by the Python reference (the source of truth, decision D6) and committed, so the C++ tests need no Python. They hold, for each layout (legacy, R10, R11) and gate (all-pass, randomized): the parameters in the C++ names and layouts, the input, a fixed cotangent, the Python output and the gradients of `sum(output * cotangent)`. Regenerate from the repo root (CPU only; needs the Issue #6 absolute-chunk-boundary fix in `research/`):
+`native/methods/spectre/tests/fixtures/*.safetensors` were written by the Python reference (the source of truth, decision D6) and are committed, so the C++ tests need no Python. They hold, for each layout (legacy, R10, R11) and gate (all-pass, randomized): the parameters in the C++ names and layouts, the input, a fixed cotangent, the Python output and the gradients of `sum(output * cotangent)`.
 
-```sh
-uv run python tools/parity_fixtures/export_parity_fixtures.py
-```
+Tiny GPT-2 fixtures (softmax eager logits, one frozen-backbone AdamW step, all-pass SPECTRE logits) live in `native/tests/fixtures/`.
 
-Tiny GPT-2 fixtures (softmax eager logits, one frozen-backbone AdamW step, all-pass SPECTRE logits) live in `native/tests/fixtures/`. Regenerate from the repo root:
-
-```sh
-uv run python tools/gpt2_fixtures/export_gpt2_fixtures.py
-```
+The Python exporters were removed with the rest of the Python reference in T6.1, so these files are the permanent record of what Python computed: do not regenerate or edit them. A change that breaks a parity test is a change in the C++ behavior, not a stale fixture. The exporters survive in git history before T6.1 (`tools/parity_fixtures/`, `tools/gpt2_fixtures/`).
 
 ## GPT-2 train and eval
 
@@ -111,7 +105,7 @@ uv run python tools/gpt2_fixtures/export_gpt2_fixtures.py
 
 `compute.matmul_precision` is `float32` (default) or `tf32`. MLX defaults to TF32 matmul on GPUs with matrix units (Apple M5), which is about 8e-4 relative error and breaks parity, so the default is full float32; `tf32` roughly halves GPU eval time (baseline perplexity 30.33 becomes 30.29).
 
-`weights/gpt2-small.safetensors` and `data/wikitext2-gpt2-tokens.safetensors` are not in the repo. The token file is produced from the repo root by `uv run python tools/datasets/export_wikitext2_tokens.py` (train 2347, validation 242, test 277 blocks of 1024). Point `gpt2.weights_path` at a local copy of the GPT-2 small safetensors file with a relative path; do not commit that path if it is machine-specific.
+`weights/gpt2-small.safetensors` and `data/wikitext2-gpt2-tokens.safetensors` are not in the repo. The token file is produced by the C++ tokenizer app `mixbench_tokenize --config native/configs/tokenize-wikitext2.yaml` (T6.2), which replaced the Python exporter (train 2347, validation 242, test 277 blocks of 1024). Point `gpt2.weights_path` at a local copy of the GPT-2 small safetensors file with a relative path; do not commit that path if it is machine-specific.
 
 Configs: `eval-gpt2-baseline.yaml` (softmax, test split), `train-r5-legacy.yaml` (legacy whole-window gate), `train-r10.yaml`, `train-r11.yaml` (chunk-0 init), and the two `*-cotraining.yaml` files (patience 3). SPECTRE configs set attention dropout to 0. The 8-epoch acceptance runs are these commands, launched by hand. They are not part of default ctest, and they are not given a test that pretends the run already happened.
 
@@ -121,7 +115,7 @@ The T0.2 workflow (macOS arm64 runner, MLX v0.32.5 built from source and cached,
 
 ## Leakage probe
 
-`mixbench_leakage --config <file.yaml>` runs the causality probe (T4.1) on any registered mixer. It reports Tests A–E of `research/spectre_research/leakage.py`, plus Test E for prefix consistency, and exits 0 for "causal-consistent", 3 for a leak or a length-dependent layout, and 1 when the probe cannot run. Recipes: `leakage-gpt2-baseline.yaml` (stock attention, the control), `leakage-r5-legacy.yaml` (the T3.5 R5 checkpoint, expected to leak), and `leakage-r10.yaml` (the checkpoint from `train-r10.yaml`). Every new method has to pass it before its perplexity counts.
+`mixbench_leakage --config <file.yaml>` runs the causality probe (T4.1) on any registered mixer. It reports Tests A–E of the retired Python probe (`research/spectre_research/leakage.py`, removed in T6.1), plus Test E for prefix consistency, and exits 0 for "causal-consistent", 3 for a leak or a length-dependent layout, and 1 when the probe cannot run. Recipes: `leakage-gpt2-baseline.yaml` (stock attention, the control), `leakage-r5-legacy.yaml` (the T3.5 R5 checkpoint, expected to leak), and `leakage-r10.yaml` (the checkpoint from `train-r10.yaml`). Every new method has to pass it before its perplexity counts.
 
 ```sh
 ./native/build/dev-local/mixbench_leakage --config native/configs/leakage-gpt2-baseline.yaml

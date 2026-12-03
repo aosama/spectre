@@ -31,7 +31,8 @@ summary was conflated. Not included here.
 but it closes the one leak SPECTRE has: the bilateral FFT couples every position to future tokens,
 which is fine for classification and fatal for autoregressive LM. Caracal's
 *frequency-domain causal masking* (asymmetric padding + truncation) is exactly the fix this repo's
-causal hybrid (`causal_hybrid.py`) and R10 gate (`r10_causal.py`) pursue. ICML 2026 and competitive
+R9 causal hybrid (Python reference only, removed in Issue #5 T6.1; result in `docs/deviations.md`)
+and R10 gate (now in `native/methods/spectre/`) pursue. ICML 2026 and competitive
 with Transformer/SSM baselines, not just a speed win. **Read this one first.**
 
 **CAT — the closest structural cousin.** Where SPECTRE uses a diagonal spectral gate, CAT makes the
