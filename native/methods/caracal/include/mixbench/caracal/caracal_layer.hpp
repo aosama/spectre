@@ -33,4 +33,11 @@ mlx::core::array causal_depthwise_convolution(const mlx::core::array& hidden_sta
 mlx::core::array caracal_layer_forward(const CaracalLayerConfig& layer_config, const CaracalLayerParameters& parameters,
                                        const mlx::core::array& hidden_states, mlx::core::StreamOrDevice stream = {});
 
+// Steps 1-5 only: r (B, n, d_model), the mixed channels before the output Linear.
+// caracal_layer_forward is this followed by step 6; the output calibration reads
+// it to fit the output projection without running the layer twice.
+// Throws std::invalid_argument as caracal_layer_forward does.
+mlx::core::array caracal_mixed_channels(const CaracalLayerConfig& layer_config, const CaracalLayerParameters& parameters,
+                                        const mlx::core::array& hidden_states, mlx::core::StreamOrDevice stream = {});
+
 }  // namespace mixbench::caracal

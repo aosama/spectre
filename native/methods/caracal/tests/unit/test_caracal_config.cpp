@@ -45,6 +45,20 @@ TEST(CaracalConfig, should_default_to_the_blocked_convolution_and_read_each_name
             caracal::CaracalConvolution::direct);
 }
 
+TEST(CaracalConfig, should_default_to_no_output_calibration_and_read_each_named_one) {
+  EXPECT_EQ(caracal::parse_caracal_method_section("{}").output_calibration, caracal::CaracalOutputCalibration::none);
+  EXPECT_EQ(caracal::parse_caracal_method_section("output_calibration: none\n").output_calibration,
+            caracal::CaracalOutputCalibration::none);
+  EXPECT_EQ(caracal::parse_caracal_method_section("output_calibration: least_squares\n").output_calibration,
+            caracal::CaracalOutputCalibration::least_squares);
+}
+
+TEST(CaracalConfig, should_reject_an_unknown_or_non_scalar_output_calibration_by_name) {
+  EXPECT_NE(error_text_of("output_calibration: rms\n").find("output_calibration"), std::string::npos);
+  EXPECT_NE(error_text_of("output_calibration: [least_squares]\n").find("output_calibration"), std::string::npos);
+  EXPECT_NE(error_text_of("output_calibration: \"\"\n").find("output_calibration"), std::string::npos);
+}
+
 TEST(CaracalConfig, should_reject_an_unknown_or_non_scalar_convolution_by_name) {
   EXPECT_NE(error_text_of("d_model: 8\nhead_count: 2\nconvolution: FFT\n").find("convolution"), std::string::npos);
   EXPECT_NE(error_text_of("d_model: 8\nhead_count: 2\nconvolution: [fft]\n").find("convolution"), std::string::npos);

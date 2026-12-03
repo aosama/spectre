@@ -96,6 +96,12 @@ mx::array causal_depthwise_convolution(const mx::array& hidden_states, const mx:
 
 mx::array caracal_layer_forward(const CaracalLayerConfig& layer_config, const CaracalLayerParameters& parameters,
                                 const mx::array& hidden_states, mx::StreamOrDevice stream) {
+  const mx::array mixed = caracal_mixed_channels(layer_config, parameters, hidden_states, stream);
+  return affine(mixed, parameters.output_weight, parameters.output_bias, stream);
+}
+
+mx::array caracal_mixed_channels(const CaracalLayerConfig& layer_config, const CaracalLayerParameters& parameters,
+                                 const mx::array& hidden_states, mx::StreamOrDevice stream) {
   validate_forward_inputs(layer_config, parameters, hidden_states);
   const mx::array convolved = causal_depthwise_convolution(hidden_states, parameters.pre_convolution_weight, stream);
   const mx::array normalized =
@@ -104,8 +110,7 @@ mx::array caracal_layer_forward(const CaracalLayerConfig& layer_config, const Ca
   const mx::array gate_hidden = silu(mx::matmul(normalized, parameters.gate_input_weight, stream), stream);
   const mx::array gate_stream =
       block_diagonal_gate_projection(gate_hidden, parameters.gate_output_weight, parameters.gate_output_bias, stream);
-  const mx::array mixed = causal_mixing(layer_config.convolution, value_stream, gate_stream, stream);
-  return affine(mixed, parameters.output_weight, parameters.output_bias, stream);
+  return causal_mixing(layer_config.convolution, value_stream, gate_stream, stream);
 }
 
 }  // namespace mixbench::caracal

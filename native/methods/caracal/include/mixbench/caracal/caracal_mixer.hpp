@@ -40,6 +40,14 @@ class CaracalMixer : public TokenMixer {
   bool supports_attention_dropout() const override;
   bool claims_causality() const override;
 
+  // True when methods.caracal.output_calibration is not none. calibrate_block then
+  // refits the block's output_weight scale and output_bias to the teacher
+  // (calibrate_output_projection); with none it leaves the tensors untouched.
+  bool wants_teacher_calibration() const override;
+  void calibrate_block(NamedParameters& parameters, int layer_index, const Gpt2Architecture& architecture,
+                       const mlx::core::array& teacher_mixer_input, const mlx::core::array& teacher_mixer_output,
+                       mlx::core::StreamOrDevice stream) const override;
+
   const CaracalLayerConfig& section_settings() const;
 
  private:

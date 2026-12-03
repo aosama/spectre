@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "mixbench/caracal/caracal_layer.hpp"
+#include "mixbench/caracal/caracal_output_calibration.hpp"
 #include "mixbench/caracal/caracal_parameters.hpp"
 #include "mixbench/dropout.hpp"
 
@@ -79,6 +80,27 @@ bool CaracalMixer::supports_attention_dropout() const { return false; }
 // Every ingredient is causal: the pre-convolution is left-padded, the norm and
 // the gate stream act per token, and the convolution sums only j <= t.
 bool CaracalMixer::claims_causality() const { return true; }
+
+bool CaracalMixer::wants_teacher_calibration() const {
+  return section_settings_.output_calibration != CaracalOutputCalibration::none;
+}
+
+// Only the two output tensors are replaced, so the gate, value and norm tensors
+// keep the handles the transplant gave them.
+void CaracalMixer::calibrate_block(NamedParameters& parameters, int layer_index, const Gpt2Architecture& architecture,
+                                   const mx::array& teacher_mixer_input, const mx::array& teacher_mixer_output,
+                                   mx::StreamOrDevice stream) const {
+  if (!wants_teacher_calibration()) {
+    return;
+  }
+  const CaracalLayerConfig layer_config = layer_config_for(section_settings_, architecture);
+  const std::string layer_prefix = block_parameter_name(layer_index, "mixer.");
+  const CaracalLayerParameters calibrated = calibrate_output_projection(
+      layer_config, caracal_layer_parameters_from_named(parameters, layer_prefix, layer_config), teacher_mixer_input,
+      teacher_mixer_output, stream);
+  parameters.insert_or_assign(layer_prefix + "output_weight", calibrated.output_weight);
+  parameters.insert_or_assign(layer_prefix + "output_bias", calibrated.output_bias);
+}
 
 const CaracalLayerConfig& CaracalMixer::section_settings() const { return section_settings_; }
 

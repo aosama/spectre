@@ -56,6 +56,8 @@ struct TinyDistillationRecipe {
   int accumulation_steps = 2;
   int seed = 5;
   std::string run_name = "tiny";
+  std::string student_mixer = "softmax";
+  std::string methods_yaml;  // the `methods` section, empty for none
 };
 
 std::string tiny_distillation_yaml(const std::filesystem::path& run_directory, const TinyDistillationRecipe& recipe) {
@@ -63,7 +65,8 @@ std::string tiny_distillation_yaml(const std::filesystem::path& run_directory, c
   yaml_text << "compute:\n  device: cpu\n"
             << "gpt2:\n  head_count: 2\n  weights_path: " << (run_directory / "weights.safetensors").string() << "\n"
             << "data:\n  tokens_path: " << (run_directory / "tokens.safetensors").string() << "\n"
-            << "distillation:\n  student:\n    mixer: softmax\n" << recipe.student_extra_yaml
+            << recipe.methods_yaml << "distillation:\n  student:\n    mixer: " << recipe.student_mixer << "\n"
+            << recipe.student_extra_yaml
             << "  micro_batch: " << recipe.micro_batch << "\n  accumulation_steps: " << recipe.accumulation_steps
             << "\n  seed: " << recipe.seed << "\n"
             << "  resume: " << (recipe.resume ? "true" : "false") << "\n"
@@ -203,6 +206,41 @@ TEST(Distillation, should_lower_stage_a_relative_error_for_a_reinitialized_stude
   const mixbench::DistillationStageReport& stage = stage_report(report, "A");
   EXPECT_GT(stage.first_loss, 1.0) << "a re-drawn mixer starts far from its teacher";
   EXPECT_LT(stage.last_loss, 0.5 * stage.first_loss);
+}
+
+// Issue #4: with output_calibration on, a fresh Caracal student starts stage A
+// at relative error <= 1 per layer (first_loss sums the two layers), and a
+// resumed run does not refit the tensors it restores.
+TEST(Distillation, should_calibrate_a_fresh_caracal_student_once_and_not_on_resume) {
+  const support::ScopedTempDirectory run_directory("mixbench_distill_caracal_calibration");
+  write_tiny_inputs(run_directory.path());
+  TinyDistillationRecipe recipe;
+  recipe.student_mixer = "caracal";
+  recipe.methods_yaml = "methods:\n  caracal:\n    output_calibration: least_squares\n";
+  recipe.stages_yaml = layer_matching_stage("A", "after_output_projection", 4, 1e-3);
+  recipe.stop_after_steps = 2;
+  std::ostringstream first_output;
+  const mixbench::DistillationReport first_part = distill_tiny(run_directory.path(), recipe, first_output);
+  EXPECT_NE(first_output.str().find("calibrated the student's mixers against the teacher on 2 training blocks"),
+            std::string::npos)
+      << first_output.str();
+  EXPECT_LE(stage_report(first_part, "A").first_loss, 2.0);
+  recipe.resume = true;
+  std::ostringstream resumed_output;
+  EXPECT_EQ(distill_tiny(run_directory.path(), recipe, resumed_output).completed_steps, 4);
+  EXPECT_EQ(resumed_output.str().find("calibrated"), std::string::npos) << resumed_output.str();
+}
+
+TEST(Distillation, should_not_calibrate_a_caracal_student_by_default) {
+  const support::ScopedTempDirectory run_directory("mixbench_distill_caracal_uncalibrated");
+  write_tiny_inputs(run_directory.path());
+  TinyDistillationRecipe recipe;
+  recipe.student_mixer = "caracal";
+  recipe.methods_yaml = "methods:\n  caracal: {}\n";
+  recipe.stages_yaml = layer_matching_stage("A", "after_output_projection", 1, 1e-3);
+  std::ostringstream output;
+  EXPECT_EQ(distill_tiny(run_directory.path(), recipe, output).completed_steps, 1);
+  EXPECT_EQ(output.str().find("calibrated"), std::string::npos) << output.str();
 }
 
 TEST(Distillation, should_run_only_the_enabled_stages_in_order) {

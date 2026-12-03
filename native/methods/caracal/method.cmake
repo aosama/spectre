@@ -8,6 +8,7 @@ list(APPEND MIXBENCH_METHOD_SOURCES
   ${CMAKE_CURRENT_LIST_DIR}/src/mixing/blocked_causal_convolution.cpp
   ${CMAKE_CURRENT_LIST_DIR}/src/layer/caracal_parameters.cpp
   ${CMAKE_CURRENT_LIST_DIR}/src/layer/caracal_layer.cpp
+  ${CMAKE_CURRENT_LIST_DIR}/src/calibration/caracal_output_calibration.cpp
   ${CMAKE_CURRENT_LIST_DIR}/src/mixer/caracal_mixer.cpp)
 list(APPEND MIXBENCH_METHOD_INCLUDE_DIRECTORIES ${CMAKE_CURRENT_LIST_DIR}/include)
 
@@ -25,7 +26,8 @@ list(APPEND MIXBENCH_UNIT_TEST_SOURCES
   ${CMAKE_CURRENT_LIST_DIR}/tests/unit/test_channel_paired_fft.cpp
   ${CMAKE_CURRENT_LIST_DIR}/tests/unit/test_blocked_causal_convolution.cpp
   ${CMAKE_CURRENT_LIST_DIR}/tests/unit/test_caracal_layer.cpp
-  ${CMAKE_CURRENT_LIST_DIR}/tests/unit/test_caracal_mixer.cpp)
+  ${CMAKE_CURRENT_LIST_DIR}/tests/unit/test_caracal_mixer.cpp
+  ${CMAKE_CURRENT_LIST_DIR}/tests/unit/test_caracal_output_calibration.cpp)
 list(APPEND MIXBENCH_COMPONENT_TEST_SOURCES
   ${CMAKE_CURRENT_LIST_DIR}/tests/component/test_caracal_layer_gradients.cpp
   ${CMAKE_CURRENT_LIST_DIR}/tests/component/test_causal_convolution_gradients.cpp)

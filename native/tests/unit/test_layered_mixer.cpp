@@ -113,6 +113,39 @@ TEST(LayeredMixerRules, should_name_itself_layered_and_expose_each_layers_mixer_
   EXPECT_THROW(mixer.mixer_for_layer(-1), std::invalid_argument);
 }
 
+TEST(LayeredMixerRules, should_want_a_teacher_calibration_only_when_some_layer_does) {
+  const std::shared_ptr<const mixbench::TokenMixer> calibrated_caracal = mixbench::caracal::make_caracal_mixer(
+      {{"caracal", std::string(kCaracalSection) + "output_calibration: least_squares\n"}});
+  EXPECT_TRUE(mixbench::LayeredMixer({make_softmax(), calibrated_caracal}).wants_teacher_calibration());
+  EXPECT_FALSE(mixbench::LayeredMixer({make_softmax(), make_caracal()}).wants_teacher_calibration());
+  EXPECT_FALSE(mixbench::LayeredMixer({make_softmax()}).wants_teacher_calibration());
+}
+
+TEST_P(LayeredMixerTest, should_route_a_calibration_to_the_layers_own_mixer_and_reject_an_index_outside_the_list) {
+  const support::TinyGpt2Shape shape = two_layer_shape();
+  const mixbench::LayeredMixer mixer({mixbench::caracal::make_caracal_mixer(
+                                          {{"caracal", std::string(kCaracalSection) + "output_calibration: least_squares\n"}}),
+                                      make_softmax()});
+  mixbench::ImportedGpt2 transplanted = mixbench::transplant_mixers(
+      support::make_tiny_hugging_face_weights(shape, 4, GetParam()), shape.head_count, mixer, GetParam());
+  const mixbench::NamedParameters before = transplanted.parameters;
+  const mx::array mixer_input =
+      support::to_device_array(support::random_float_values(6 * shape.d_model, 5), {1, 6, shape.d_model}, GetParam());
+  const mx::array teacher_output =
+      support::to_device_array(support::random_float_values(6 * shape.d_model, 6), {1, 6, shape.d_model}, GetParam());
+  for (const int layer_index : {0, 1}) {
+    mixer.calibrate_block(transplanted.parameters, layer_index, transplanted.architecture, mixer_input, teacher_output,
+                          GetParam());
+  }
+  EXPECT_NE(support::to_host_floats(transplanted.parameters.at("blocks.0.mixer.output_bias")),
+            support::to_host_floats(before.at("blocks.0.mixer.output_bias")));
+  EXPECT_EQ(support::to_host_floats(transplanted.parameters.at("blocks.1.mixer.output_bias")),
+            support::to_host_floats(before.at("blocks.1.mixer.output_bias")));
+  EXPECT_THROW(mixer.calibrate_block(transplanted.parameters, 2, transplanted.architecture, mixer_input, teacher_output,
+                                     GetParam()),
+               std::invalid_argument);
+}
+
 TEST_P(LayeredMixerTest, should_reject_mixing_a_layer_index_outside_the_list) {
   const mixbench::LayeredMixer mixer({make_caracal(), make_softmax()});
   const mixbench::Gpt2Architecture matching_architecture{16, 8, 8, 2, 2, 16};
