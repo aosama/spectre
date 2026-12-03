@@ -352,3 +352,38 @@ target_sources(mixbench_component_tests PRIVATE
 # Run: ctest --test-dir build/<preset> -L acceptance -R WikiText103 -V
 target_sources(mixbench_acceptance_tests PRIVATE
   tests/acceptance/test_wikitext103_token_digests.cpp)
+
+# --- Text generation comparison (mixbench_generate) ---------------------------
+# Sampling, the decoding loop, model loading and the Markdown report need only MLX, so they join
+# mixbench_core. The BPE decoder sits beside the encoder in mixbench_corpus. The run itself encodes
+# prompts, so it is its own small library on top of mixbench_corpus, which keeps Arrow, Parquet and
+# utf8proc out of every other app.
+target_sources(mixbench_core PRIVATE
+  src/config/generation_section.cpp
+  src/generate/next_token_sampler.cpp
+  src/generate/text_generation.cpp
+  src/generate/generation_models.cpp
+  src/reporting/generation_report.cpp)
+target_sources(mixbench_corpus PRIVATE
+  src/data/gpt2_detokenizer.cpp)
+add_library(mixbench_generation STATIC
+  src/generate/generation_run.cpp)
+target_link_libraries(mixbench_generation PUBLIC mixbench_corpus PRIVATE mixbench_warnings)
+
+# --config generate-*.yaml writes what each listed model says after each prompt, as Markdown.
+add_executable(mixbench_generate apps/mixbench_generate.cpp)
+target_link_libraries(mixbench_generate PRIVATE mixbench_generation mixbench_warnings)
+
+target_sources(mixbench_unit_tests PRIVATE
+  tests/unit/test_generation_config.cpp
+  tests/unit/test_gpt2_detokenizer.cpp
+  tests/unit/test_next_token_sampler.cpp
+  tests/unit/test_text_generation.cpp
+  tests/unit/test_generation_models.cpp
+  tests/unit/test_generation_report.cpp)
+# The run test drives the whole app on a tiny model; the golden test runs the real GPT-2 small on the
+# CPU and skips, naming the missing file, without the weights/ links.
+target_sources(mixbench_component_tests PRIVATE
+  tests/component/test_generation_run.cpp
+  tests/component/test_gpt2_greedy_golden.cpp)
+target_link_libraries(mixbench_component_tests PRIVATE mixbench_generation)

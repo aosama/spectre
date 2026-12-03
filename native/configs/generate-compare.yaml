@@ -1,0 +1,65 @@
+# Read what each model writes: GPT-2 small as downloaded, the fine-tuned softmax control, the zero-shot
+# 64-token window, and the early (stage A) and overnight (stage B) conversions, each continuing the same
+# four prompts with greedy decoding. Perplexity says how far apart the models are; this file shows what
+# that distance looks like as text. Runs on the CPU (about 10 minutes); the output is committed under
+# runs/generate/.
+#
+# Each model's `methods` block repeats the settings of the recipe that trained it (the eval and
+# distillation configs named beside it), because a checkpoint holds tensors, not the mixer's settings.
+#
+# Run:  native/build/dev-local/mixbench_generate --config native/configs/generate-compare.yaml
+compute:
+  device: cpu
+  matmul_precision: float32
+gpt2:
+  head_count: 12
+  weights_path: weights/gpt2-small.safetensors
+generation:
+  vocabulary_path: weights/gpt2-tokenizer/vocab.json
+  merges_path: weights/gpt2-tokenizer/merges.txt
+  prompts:
+    - "The Eiffel Tower is a wrought-iron lattice tower in Paris, France. It was"
+    - "Once upon a time, in a small village by the sea, there lived a"
+    - "The largest planet in the solar system is"
+    - "The days of the week are Monday, Tuesday, Wednesday,"
+  max_new_tokens: 60
+  sampling: {strategy: greedy}
+  seed: 1
+  output_path: runs/generate/compare-2026-12-03.md
+  models:
+    - name: GPT-2 original
+      mixer: softmax
+      checkpoint_path: ""
+    # eval-softmax-control.yaml
+    - name: Fine-tuned softmax control
+      mixer: softmax
+      checkpoint_path: checkpoints/softmax-control-frozen.best.safetensors
+    # eval-window-64-zeroshot.yaml
+    - name: Window 64, zero-shot
+      mixer: sliding_window
+      checkpoint_path: ""
+      methods:
+        sliding_window: {window_size: 64}
+    # distill-hedgehog-w64-stage-a-early.yaml
+    - name: Hedgehog w64 after stage A (15 minutes, 5M tokens)
+      mixer: hedgehog
+      checkpoint_path: checkpoints/e1-hedgehog-w64-stage-a-early.stage-A.safetensors
+      methods:
+        hedgehog: {window_size: 64, feature_map_init: kaiming, window_gate_initial_value: 0.1}
+    # distill-hedgehog-w64.yaml
+    - name: Hedgehog w64 after stage B (overnight, 60M tokens)
+      mixer: hedgehog
+      checkpoint_path: checkpoints/e1-hedgehog-w64.stage-B.safetensors
+      methods:
+        hedgehog: {window_size: 64, feature_map_init: kaiming, window_gate_initial_value: 0.1}
+    # distill-gated-delta-stage-a-early.yaml
+    - name: Gated DeltaNet after stage A (15 minutes, 5M tokens)
+      mixer: gated_delta
+      checkpoint_path: checkpoints/e2-gated-delta-stage-a-early.stage-A.safetensors
+      methods:
+        gated_delta:
+          chunk_size: 64
+          shortest_half_life_tokens: 16
+          longest_half_life_tokens: 1024
+          initial_write_strength: 0.5
+          initial_readout_scale: 1.0
