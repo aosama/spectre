@@ -22,6 +22,27 @@ if(NOT MLX_FOUND)
 endif()
 message(STATUS "Using MLX ${MLX_VERSION}")
 
+# The C++ tokenizer (Issue #5, T6.2) reads the WikiText-2 Parquet files with
+# Apache Arrow and classifies Unicode characters with utf8proc. Both are found
+# the same way as MLX, with our own message instead of CMake's generic one.
+find_package(Arrow CONFIG QUIET)
+find_package(Parquet CONFIG QUIET)
+if(NOT Arrow_FOUND OR NOT Parquet_FOUND)
+  message(FATAL_ERROR
+    "Apache Arrow C++ with Parquet was not found (needed by the WikiText-2 reader, T6.2).\n"
+    "  * Homebrew:  brew install apache-arrow\n"
+    "  * Elsewhere: install Arrow with -DARROW_PARQUET=ON and pass -DCMAKE_PREFIX_PATH=<install prefix>.")
+endif()
+message(STATUS "Using Arrow ${Arrow_VERSION} with Parquet")
+find_package(utf8proc CONFIG QUIET)
+if(NOT utf8proc_FOUND)
+  message(FATAL_ERROR
+    "utf8proc was not found (needed by the GPT-2 pre-tokenizer for Unicode categories, T6.2).\n"
+    "  * Homebrew:  brew install utf8proc   (apache-arrow already depends on it)\n"
+    "  * Elsewhere: install https://github.com/JuliaStrings/utf8proc and pass -DCMAKE_PREFIX_PATH=<install prefix>.")
+endif()
+message(STATUS "Using utf8proc ${utf8proc_VERSION}")
+
 include(FetchContent)
 
 # Pinned release tags (D5). Each dependency's own tests and tools are off so
@@ -115,6 +136,22 @@ add_library(mixbench_core STATIC
 target_include_directories(mixbench_core PUBLIC include ${MIXBENCH_METHOD_INCLUDE_DIRECTORIES})
 target_link_libraries(mixbench_core PUBLIC mlx PRIVATE yaml-cpp::yaml-cpp mixbench_warnings)
 
+# WikiText-2 reading and GPT-2 tokenization (T6.2) are a separate library so
+# Arrow, Parquet and utf8proc are linked only into the tokenizer app and its
+# tests, not into every trainer and benchmark binary.
+add_library(mixbench_corpus STATIC
+  src/data/wikitext2_reader.cpp
+  src/data/gpt2_byte_alphabet.cpp
+  src/data/gpt2_vocabulary_files.cpp
+  src/data/gpt2_pretokenizer.cpp
+  src/data/gpt2_tokenizer.cpp
+  src/data/sha256_digest.cpp
+  src/data/token_block_writer.cpp
+  src/data/wikitext2_tokenization.cpp)
+target_link_libraries(mixbench_corpus
+  PUBLIC mixbench_core
+  PRIVATE Arrow::arrow_shared Parquet::parquet_shared utf8proc::utf8proc mixbench_warnings)
+
 enable_testing()
 include(GoogleTest)
 
@@ -129,6 +166,7 @@ function(mixbench_add_test_suite suite_name test_label)
   target_compile_definitions(${suite_name} PRIVATE
     MIXBENCH_CONFIG_DIR="${CMAKE_CURRENT_SOURCE_DIR}/configs"
     MIXBENCH_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"
+    MIXBENCH_REPOSITORY_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/.."
     ${MIXBENCH_TEST_DEFINITIONS})
   gtest_discover_tests(${suite_name} PROPERTIES LABELS ${test_label} DISCOVERY_MODE PRE_TEST)
 endfunction()
@@ -155,14 +193,34 @@ mixbench_add_test_suite(mixbench_unit_tests unit
   tests/unit/test_trainer.cpp
   tests/unit/test_leakage_probe.cpp
   tests/unit/test_gpu_profile_arguments.cpp
+  tests/unit/test_wikitext2_reader.cpp
+  tests/unit/test_gpt2_byte_alphabet.cpp
+  tests/unit/test_gpt2_vocabulary_files.cpp
+  tests/unit/test_gpt2_pretokenizer.cpp
+  tests/unit/test_gpt2_tokenizer.cpp
+  tests/unit/test_sha256_digest.cpp
+  tests/unit/test_token_block_writer.cpp
+  tests/unit/test_wikitext2_tokenization.cpp
   ${MIXBENCH_UNIT_TEST_SOURCES})
+# The reader tests write small Parquet files of their own, so the suite needs
+# Arrow and Parquet directly, not only through mixbench_corpus.
+target_link_libraries(mixbench_unit_tests PRIVATE mixbench_corpus Arrow::arrow_shared Parquet::parquet_shared)
 
 # Component tests exercise several modules against committed fixtures from the Python reference.
 mixbench_add_test_suite(mixbench_component_tests component
   tests/component/test_gpt2_fixtures.cpp
   tests/component/test_trainer.cpp
   tests/component/test_leakage_probe.cpp
+  tests/component/test_gpt2_tokenizer_fixture.cpp
   ${MIXBENCH_COMPONENT_TEST_SOURCES})
+target_link_libraries(mixbench_component_tests PRIVATE mixbench_corpus)
+
+# Acceptance runs need the real inputs (the GPT-2 snapshot and the WikiText-2
+# Parquet files behind weights/ and data/ symlinks), so the presets exclude the
+# label. Run: ctest --test-dir build/<preset> -L acceptance -R wikitext2 -V
+mixbench_add_test_suite(mixbench_acceptance_tests acceptance
+  tests/acceptance/test_wikitext2_token_digests.cpp)
+target_link_libraries(mixbench_acceptance_tests PRIVATE mixbench_corpus)
 
 # Measurements run one real forward+backward per case; they assert only robust
 # structural invariants (all cases measured, slopes finite, softmax grows faster
@@ -187,3 +245,8 @@ target_link_libraries(mixbench_leakage PRIVATE mixbench_core mixbench_warnings)
 # slope table against each case's ceiling.
 add_executable(mixbench_scaling apps/mixbench_scaling.cpp)
 target_link_libraries(mixbench_scaling PRIVATE mixbench_core mixbench_warnings)
+
+# T6.2: --config tokenize-wikitext2.yaml reads the WikiText-2 Parquet files,
+# tokenizes them with GPT-2's BPE and writes the token-block file.
+add_executable(mixbench_tokenize apps/mixbench_tokenize.cpp)
+target_link_libraries(mixbench_tokenize PRIVATE mixbench_corpus mixbench_warnings)

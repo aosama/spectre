@@ -225,6 +225,67 @@ TEST(ExperimentConfig, should_reject_invalid_leakage_settings) {
                std::invalid_argument);
 }
 
+namespace {
+
+const char* const kTokenizeYaml = R"(
+data:
+  tokens_path: data/tokens.safetensors
+tokenize:
+  vocabulary_path: weights/gpt2-tokenizer/vocab.json
+  merges_path: weights/gpt2-tokenizer/merges.txt
+  train_parquet_path: data/train.parquet
+  validation_parquet_path: data/validation.parquet
+  test_parquet_path: data/test.parquet
+  block_length: 1024
+)";
+
+std::string tokenize_with(const std::string& original_text, const std::string& replacement_text) {
+  std::string yaml_text = kTokenizeYaml;
+  yaml_text.replace(yaml_text.find(original_text), original_text.size(), replacement_text);
+  return yaml_text;
+}
+
+}  // namespace
+
+TEST(ExperimentConfig, should_load_the_committed_tokenize_config_with_its_pins) {
+  const std::filesystem::path config_directory(MIXBENCH_CONFIG_DIR);
+  const mixbench::ExperimentConfig experiment =
+      mixbench::load_experiment_config(config_directory / "tokenize-wikitext2.yaml");
+  const mixbench::WikiText2TokenizeConfig& tokenize = mixbench::require_tokenize(experiment);
+  EXPECT_EQ(tokenize.vocabulary_path, "weights/gpt2-tokenizer/vocab.json");
+  EXPECT_EQ(tokenize.train_parquet_path, "data/wikitext-2-raw-v1/train.parquet");
+  EXPECT_EQ(tokenize.block_length, 1024);
+  EXPECT_EQ(mixbench::require_token_data(experiment).tokens_path, "data/wikitext2-gpt2-tokens.safetensors");
+  ASSERT_EQ(tokenize.expected_sha256_by_split.size(), 3u);
+  EXPECT_EQ(tokenize.expected_sha256_by_split.at("test"),
+            "bd923ea6e61d1d2ca19180ffad2ca4297434dc3afd5a8800678980b948acdf78");
+}
+
+TEST(ExperimentConfig, should_leave_tokenize_pins_empty_when_absent) {
+  const mixbench::ExperimentConfig experiment = mixbench::parse_experiment_config(kTokenizeYaml);
+  EXPECT_TRUE(mixbench::require_tokenize(experiment).expected_sha256_by_split.empty());
+  EXPECT_THROW((void)mixbench::require_tokenize(mixbench::parse_experiment_config("compute:\n  device: cpu\n")),
+               std::invalid_argument);
+}
+
+TEST(ExperimentConfig, should_reject_bad_tokenize_values) {
+  const std::string pin_prefix = "block_length: 1024\n  expected_sha256:";
+  const std::vector<std::string> bad_documents = {
+      tokenize_with("block_length: 1024", "block_length: 1024\n  vocab: extra"),
+      tokenize_with("block_length: 1024", pin_prefix + "\n    dev: " + std::string(64, 'a')),
+      tokenize_with("block_length: 1024", pin_prefix + "\n    train: abc"),
+      tokenize_with("block_length: 1024", pin_prefix + "\n    train: " + std::string(64, 'A')),
+      tokenize_with("block_length: 1024", pin_prefix + " [a]"),
+      tokenize_with("block_length: 1024", "block_length: 0"),
+      tokenize_with("weights/gpt2-tokenizer/vocab.json", "\"\""),
+      tokenize_with("  test_parquet_path: data/test.parquet\n", ""),
+  };
+  for (const std::string& bad_document : bad_documents) {
+    SCOPED_TRACE(bad_document);
+    EXPECT_THROW((void)mixbench::parse_experiment_config(bad_document), std::invalid_argument);
+  }
+}
+
 TEST(CommandLine, should_require_exactly_one_config_path) {
   std::ostringstream usage;
   char program[] = "mixbench_train";
