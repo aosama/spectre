@@ -30,7 +30,7 @@ class TinyCorpus {
     support::write_string_parquet(path("test.parquet"), "text", {"q"});              // 1 token, no block
     config.vocabulary_path = path("vocab.json").string();
     config.merges_path = path("merges.txt").string();
-    config.train_parquet_path = path("train.parquet").string();
+    config.train_parquet_paths = {path("train.parquet").string()};
     config.validation_parquet_path = path("validation.parquet").string();
     config.test_parquet_path = path("test.parquet").string();
     config.block_length = 2;
@@ -62,6 +62,27 @@ TEST(WikiText2Tokenization, should_tokenize_and_cut_the_three_splits_in_order) {
   EXPECT_EQ(splits[2].blocks.block_count, 0);  // edge: a split shorter than one block
   EXPECT_NE(progress_output.str().find("[heartbeat] tokenize-wikitext2 100.0%"), std::string::npos)
       << progress_output.str();
+}
+
+// WikiText-103 ships train in two Parquet shards; split anywhere, even at an
+// empty row, the shards must tokenize exactly as the one file they came from.
+TEST(WikiText2Tokenization, should_tokenize_train_shards_exactly_as_the_single_file_they_split) {
+  TinyCorpus corpus("mixbench-tokenization-shards");
+  std::ostringstream progress_output;
+  const std::vector<mixbench::TokenizedSplit> single_file_splits =
+      mixbench::tokenize_wikitext2_splits(corpus.config, progress_output);
+  support::write_string_parquet(corpus.path("train-0.parquet"), "text", {"ab", ""});
+  support::write_string_parquet(corpus.path("train-1.parquet"), "text", {"cd"});
+  corpus.config.train_parquet_paths = {corpus.path("train-0.parquet").string(), corpus.path("train-1.parquet").string()};
+  const std::vector<mixbench::TokenizedSplit> sharded_splits =
+      mixbench::tokenize_wikitext2_splits(corpus.config, progress_output);
+  EXPECT_EQ(sharded_splits[0].row_count, 3u);
+  EXPECT_EQ(sharded_splits[0].text_byte_count, single_file_splits[0].text_byte_count);
+  EXPECT_EQ(sharded_splits[0].sha256_hex, single_file_splits[0].sha256_hex);
+  corpus.config.train_parquet_paths = {corpus.path("train-1.parquet").string(), corpus.path("train-0.parquet").string()};
+  EXPECT_NE(mixbench::tokenize_wikitext2_splits(corpus.config, progress_output)[0].sha256_hex,
+            single_file_splits[0].sha256_hex)
+      << "shard order is part of the corpus";
 }
 
 TEST(WikiText2Tokenization, should_write_the_token_file_that_training_reads) {

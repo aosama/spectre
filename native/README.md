@@ -183,7 +183,7 @@ Outputs go to the section's `output_directory`: `induction.csv`, `mqar.csv`, `po
 
 ## Configuration
 
-Executables take exactly one `--config <file.yaml>` argument; there are no behavior-changing environment variables. A config file is a set of top-level sections (`compute`, `gpt2`, `data`, `methods`, `training`, `eval`, `leakage`, `scaling`, `tokenize`, `probes`), and each is parsed by its own loader, which rejects unknown keys and invalid values. `training.mixer` and `eval.mixer` name a registered mixer (`softmax`, `spectre`, `sliding_window`, `caracal`, `layered`, `hedgehog`). Each method's own settings live under `methods.<name>` and only that method reads them:
+Executables take exactly one `--config <file.yaml>` argument; there are no behavior-changing environment variables. A config file is a set of top-level sections (`compute`, `gpt2`, `data`, `methods`, `training`, `eval`, `leakage`, `scaling`, `tokenize`, `probes`, `distillation`), and each is parsed by its own loader, which rejects unknown keys and invalid values. `training.mixer` and `eval.mixer` name a registered mixer (`softmax`, `spectre`, `sliding_window`, `caracal`, `layered`, `hedgehog`). Each method's own settings live under `methods.<name>` and only that method reads them:
 
 ```yaml
 methods:
@@ -259,3 +259,78 @@ Parameters under `blocks.{i}.mixer.`: GPT-2's own `qkv_weight/qkv_bias/output_we
 The training forward is chunkwise with chunk length `w`: a query in chunk `t` takes the softmax window from chunks `t−1` and `t` under a fixed band mask `0 ≤ n−i < w`, and the linear branch from the exclusive prefix state over chunks ≤ `t−2` plus the part of chunk `t−1` with `n−i ≥ w`. Memory is `O(N·(w + d_φ) + (N/w)·d_φ·d)`; there is no per-token cumulative sum of `φ(k)vᵀ`. `hedgehog_decode_state.*` is the recurrent form (ring of the last `w` keys and values, `S` 128×64, `z` 128, `tokens_seen`) and is tested to equal the forward across n = w and n = w+1.
 
 Tests: the oracle is `tests/oracles/hedgehog_reference.*` (plain double C++, direct O(N²) with explicit index sets, no MLX); the finite-difference gate is `tests/component/test_hedgehog_gradients.cpp` (feature maps, γ, QKV, O, input). CPU only: `ctest --test-dir build/dev-local -R "Hedgehog|ChunkwiseHybrid|FeatureMap" -E "/gpu$"`. Recipes: `train-/eval-/leakage-hedgehog-w64.yaml` and the scaling case `bench-scaling-hedgehog.yaml` (`mixbench_scaling --config native/configs/bench-scaling-hedgehog.yaml`). The attention-transfer stage that trains φ and γ against the softmax teacher is #26's work and is not implemented here.
+
+## Staged distillation and WikiText-103 (Issue #26)
+
+### WikiText-103
+
+`native/configs/tokenize-wikitext103.yaml` tokenizes `wikitext-103-raw-v1` (same dataset and revision as WikiText-2) into `data/wikitext103-gpt2-tokens.safetensors`, git-ignored like the Parquet links. Train ships as two shards. `tokenize.train_parquet_paths` lists them in order, their rows are concatenated before the `"\n"` join, and `train_parquet_path` still takes a single file. Each config sets exactly one of the two keys. The run takes about 40 s and 4 GB on the CPU. Validation and test are WikiText-2's files byte for byte, so their pins equal WikiText-2's; train is 115718 blocks, pinned from the first run. Link the inputs once per clone, from the repo root (if the cache is empty: `hf download Salesforce/wikitext --repo-type dataset --revision b08601e04326c79dfdd32d625aee71d232d685c3 --include "wikitext-103-raw-v1/*"`):
+
+```sh
+WIKITEXT103_SNAPSHOT=~/.cache/huggingface/hub/datasets--Salesforce--wikitext/snapshots/b08601e04326c79dfdd32d625aee71d232d685c3/wikitext-103-raw-v1
+mkdir -p data/wikitext-103-raw-v1
+ln -sf "$WIKITEXT103_SNAPSHOT/train-00000-of-00002.parquet" "$WIKITEXT103_SNAPSHOT/train-00001-of-00002.parquet" data/wikitext-103-raw-v1/
+ln -sf "$WIKITEXT103_SNAPSHOT/validation-00000-of-00001.parquet" data/wikitext-103-raw-v1/validation.parquet
+ln -sf "$WIKITEXT103_SNAPSHOT/test-00000-of-00001.parquet" data/wikitext-103-raw-v1/test.parquet
+./native/build/dev-local/mixbench_tokenize --config native/configs/tokenize-wikitext103.yaml
+```
+
+The acceptance test `WikiText103TokenDigests` checks all three pins and skips, naming the missing file, when the links are absent: `ctest --test-dir build/dev-local -L acceptance -R WikiText103 -V`.
+
+### `mixbench_distill`
+
+`mixbench_distill --config <file.yaml>` runs the `distillation` section. The teacher is always pretrained softmax GPT-2: `gpt2.weights_path`, or `teacher.checkpoint_path`. The student is the same model with `student.mixer`, transplanted from the teacher. Alternatively it is loaded from `student.checkpoint_path`. `methods.<mixer>` configures the mixer as usual. Enabled stages run in order on one global step counter. That counter picks the batches, so a resumed run continues on the same batches, and stage B sees the data that follows stage A. Each stage starts with fresh Adam moments and a fresh Adam step count.
+
+| Objective | Loss | Trains |
+|---|---|---|
+| `layer_output_matching` (A) | Sum over layers of relMSE = Σ(ŷ−y)²/Σy² over positions t ≥ 1, each student mixer fed the teacher's mixer input (teacher forcing). | Whatever the groups select (normally the mixers) |
+| `logit_kl` (B) | Mean KL(teacher ‖ student) of the next-token distributions, float32 | Groups |
+| `cross_entropy` (C) | Next-token cross-entropy | Groups |
+
+`comparison_point` (A only): `after_output_projection` compares mixer outputs. `before_output_projection` compares the per-head outputs before `mixer.output_weight` (the #27 E1 point). It works by evaluating the mixer with that projection replaced by the identity and a zero bias. This is exact for every mixer that ends with the shared `output_weight`/`output_bias` affine (softmax, SPECTRE, Caracal, Hedgehog), so `TokenMixer` needs no hook. In that mode `output_weight` gets no gradient, so leave it out of every group or give it `weight_decay: 0`. Stage A rejects dropout, because the teacher targets are dropout-free.
+
+Learning-rate groups: `select` lists `mixer`, `backbone`, `all` or a glob such as `*_feature_map_weight` or `blocks.*.mixer.gate_*`. The first group that selects a tensor owns it, and no tensor belongs to two groups. Tensors no group selects are frozen. A selector that matches nothing is an error. Each group has a cosine schedule (`peak`, `floor`, the stage's `warmup_steps`) and an optional `weight_decay` that overrides the stage's. That is how stage A trains new small tensors at 1e-2 with no decay (#27): Hedgehog's `*_feature_map_weight` and `*.window_gate_logit`, or Caracal's `*.pre_convolution_weight`, `*.inner_norm_*` and `*.gate_*`.
+
+The log prints a progress line with percent, elapsed and ETA every 5 s or more often. Every `log_every_steps` it prints a step line with loss, per-layer relMSE, each group's rate and tok/s, where tok/s counts optimizer-step time only. Every `validate_every_steps` and at each stage end it prints validation perplexity and KL, over the first `validation_block_count` validation blocks (0 = all). Checkpoints are `<run_name>.latest.safetensors` (student, moments, stage position), written every `save_every_steps`, at each stage end and on a stop, and `<run_name>.stage-<name>.safetensors` (student only) at each stage end. With `resume: true` the run continues from `latest` and reproduces an uninterrupted run bit for bit: dropout is reseeded from (seed, global step). A resume whose saved stage position no longer fits the stage list is refused. The run stops on Ctrl-C, on `wall_clock_budget_seconds` (counted from launch), or after `stop_after_steps` steps of this invocation (0 = no limit).
+
+```yaml
+distillation:
+  student:
+    mixer: hedgehog                 # any registered mixer
+    checkpoint_path: ""             # optional; empty = transplant from the teacher
+    reinitialize_mixer_std: 0.0     # optional; > 0 re-draws mixer matrices N(0, std), zeroes mixer vectors
+  teacher:                          # optional section
+    checkpoint_path: ""             # empty = gpt2.weights_path
+  micro_batch: 8
+  accumulation_steps: 4
+  seed: 42
+  resume: false
+  checkpoint_directory: checkpoints
+  run_name: e1-hedgehog
+  save_every_steps: 25
+  wall_clock_budget_seconds: 21600
+  stop_after_steps: 0               # optional
+  validation_block_count: 0         # optional; 0 = all validation blocks
+  stages:
+    - name: A                       # unique
+      enabled: true
+      objective: layer_output_matching    # | logit_kl | cross_entropy
+      comparison_point: before_output_projection   # A only: | after_output_projection
+      budget_tokens: 20000000       # exactly one of budget_tokens and budget_steps
+      warmup_steps: 50              # optional, default 0
+      weight_decay: 0.0
+      gradient_clip_norm: 1.0
+      loss_scale: 1.0               # optional
+      log_every_steps: 10           # optional, default 10
+      validate_every_steps: 100     # optional, default 0 = stage end only
+      embedding_dropout: 0.0        # optional, B and C only
+      residual_dropout: 0.0
+      attention_dropout: 0.0
+      learning_rate_groups:
+        - {name: new, select: ["*_feature_map_weight", "*.window_gate_logit"], peak: 1.0e-2, floor: 1.0e-2, weight_decay: 0.0}
+        - {name: projections, select: [mixer], peak: 1.0e-3, floor: 1.0e-5}
+```
+
+Configs, to run in this order on the GPU: `distill-softmax-wiring.yaml` (an exact softmax student must hold loss and KL ≤ 1e-6 for 20 steps in each stage; the CPU component test `Distillation.should_keep_an_exact_transplanted_softmax_student_on_its_teacher_for_20_steps_per_stage` checks the same on a tiny model), `distill-throughput.yaml` (20 steps of each objective, for tok/s), and `distill-e0.2-relearned-softmax-stage-a.yaml` (E0.2 stage A: 611 steps of 32768 tokens).
+
+`mixbench_train` uses the same selectors in `training.learning_rate_groups` (`name`, `select`, `learning_rate_scale`, optional `weight_decay`), each group's rate being the schedule's rate times its scale. When the key is absent, the groups are `mixer` at 1.0, plus `backbone` at 1/30 when `cotraining: true`, which reproduces the previous fixed backbone rate bit for bit.

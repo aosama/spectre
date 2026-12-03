@@ -15,3 +15,6 @@ data/wikitext-2-raw-v1/
 
 # Claude Code agent worktrees: temporary checkouts, merged to main and removed when done.
 .claude/worktrees/
+# Issue #26: WikiText-103 Parquet symlinks and its token file.
+data/wikitext-103-raw-v1/
+data/wikitext103-gpt2-tokens.safetensors

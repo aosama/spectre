@@ -26,6 +26,11 @@ struct TrainingCheckpoint {
   int bad_epochs = 0;
   double best_validation_loss = 0;
   std::string run_name;
+  // Further string metadata, such as where a distillation run is inside its
+  // stages (Issue #26). Saved beside the counters; on load it holds every
+  // metadata key that is not one of the counters above. A key that collides
+  // with a counter is rejected on save.
+  std::map<std::string, std::string> extra_metadata;
 };
 
 std::filesystem::path latest_checkpoint_path(const std::filesystem::path& checkpoint_directory,

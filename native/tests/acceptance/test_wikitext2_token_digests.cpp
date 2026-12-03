@@ -38,7 +38,9 @@ mixbench::WikiText2TokenizeConfig committed_tokenize_config() {
   mixbench::WikiText2TokenizeConfig tokenize_config = mixbench::require_tokenize(experiment);
   tokenize_config.vocabulary_path = from_repository_root(tokenize_config.vocabulary_path);
   tokenize_config.merges_path = from_repository_root(tokenize_config.merges_path);
-  tokenize_config.train_parquet_path = from_repository_root(tokenize_config.train_parquet_path);
+  for (std::string& train_shard_path : tokenize_config.train_parquet_paths) {
+    train_shard_path = from_repository_root(train_shard_path);
+  }
   tokenize_config.validation_parquet_path = from_repository_root(tokenize_config.validation_parquet_path);
   tokenize_config.test_parquet_path = from_repository_root(tokenize_config.test_parquet_path);
   return tokenize_config;

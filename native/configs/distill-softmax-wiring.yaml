@@ -1,0 +1,62 @@
+# Issue #26 wiring check, on the GPU with real GPT-2 small. The student is an
+# exact softmax transplant of its own teacher, so every stage must stay on it:
+# a wiring fault (dropout left on, the teacher in training mode, a mismatched
+# mixer input, a wrong comparison point) shows up as a loss. Weight decay and
+# dropout are 0, and matmuls are float32 (MLX's TF32 default on M5 would make
+# the two forwards differ).
+#
+# Pass: each "stage ... done" line shows max loss <= 1e-6 and each
+# "stage ... val" line shows kl <= 1e-6.
+#
+# Run:  native/build/dev-local/mixbench_distill --config native/configs/distill-softmax-wiring.yaml
+compute:
+  device: gpu
+  matmul_precision: float32
+gpt2:
+  head_count: 12
+  weights_path: weights/gpt2-small.safetensors
+data:
+  tokens_path: data/wikitext2-gpt2-tokens.safetensors
+distillation:
+  student:
+    mixer: softmax
+  micro_batch: 4
+  accumulation_steps: 2
+  seed: 42
+  resume: false
+  checkpoint_directory: checkpoints
+  run_name: distill-softmax-wiring
+  save_every_steps: 20
+  wall_clock_budget_seconds: 3600
+  validation_block_count: 32
+  stages:
+    - name: A_heads
+      enabled: true
+      objective: layer_output_matching
+      comparison_point: before_output_projection
+      budget_steps: 20
+      weight_decay: 0.0
+      gradient_clip_norm: 1.0
+      log_every_steps: 5
+      learning_rate_groups:
+        - {name: mixer, select: [mixer], peak: 1.0e-3, floor: 1.0e-5}
+    - name: A_output
+      enabled: true
+      objective: layer_output_matching
+      comparison_point: after_output_projection
+      budget_steps: 20
+      weight_decay: 0.0
+      gradient_clip_norm: 1.0
+      log_every_steps: 5
+      learning_rate_groups:
+        - {name: mixer, select: [mixer], peak: 1.0e-3, floor: 1.0e-5}
+    - name: B
+      enabled: true
+      objective: logit_kl
+      budget_steps: 20
+      weight_decay: 0.0
+      gradient_clip_norm: 1.0
+      log_every_steps: 5
+      learning_rate_groups:
+        - {name: mixer, select: [mixer], peak: 1.0e-4, floor: 1.0e-5}
+        - {name: backbone, select: [backbone], peak: 1.0e-5, floor: 1.0e-6}

@@ -275,3 +275,48 @@ target_link_libraries(mixbench_tokenize PRIVATE mixbench_corpus mixbench_warning
 # logit KL) on one model and writes CSV and Markdown into the config's output directory.
 add_executable(mixbench_probes apps/mixbench_probes.cpp)
 target_link_libraries(mixbench_probes PRIVATE mixbench_core mixbench_warnings)
+# --- Issue #26: staged distillation protocol and WikiText-103 data -----------
+# Kept in one section, added with target_sources, so the method folders and the
+# other tickets that edit the lists above do not collide with these lines.
+target_sources(mixbench_core PRIVATE
+  src/eval/logit_divergence.cpp
+  src/train/training_batches.cpp
+  src/train/training_stop_signals.cpp
+  src/train/learning_rate_groups.cpp
+  src/train/gradient_accumulation.cpp
+  src/train/grouped_adamw.cpp
+  src/config/yaml_fields.cpp
+  src/config/distillation_section.cpp
+  src/model/mixer_comparison.cpp
+  src/train/distillation_stage_plan.cpp
+  src/train/distillation_losses.cpp
+  src/train/distillation_models.cpp
+  src/train/distillation_objective.cpp
+  src/train/distillation_optimizer_groups.cpp
+  src/train/distillation_step.cpp
+  src/train/distillation_validation.cpp
+  src/train/distillation_checkpoint.cpp
+  src/train/distillation_log.cpp
+  src/train/distillation_runner.cpp)
+
+# --config distill-*.yaml runs the staged distillation protocol.
+add_executable(mixbench_distill apps/mixbench_distill.cpp)
+target_link_libraries(mixbench_distill PRIVATE mixbench_core mixbench_warnings)
+target_sources(mixbench_unit_tests PRIVATE
+  tests/unit/test_logit_divergence.cpp
+  tests/unit/test_training_batches.cpp
+  tests/unit/test_parameter_roles.cpp
+  tests/unit/test_grouped_adamw.cpp
+  tests/unit/test_learning_rate_groups.cpp
+  tests/unit/test_mixer_comparison.cpp
+  tests/unit/test_distillation_config.cpp
+  tests/unit/test_distillation_stage_plan.cpp
+  tests/unit/test_distillation_losses.cpp
+  tests/unit/test_distillation_optimizer_groups.cpp
+  tests/unit/test_distillation_models.cpp)
+target_sources(mixbench_component_tests PRIVATE
+  tests/component/test_distillation.cpp)
+# Skips, naming the missing file, without the data/wikitext-103-raw-v1 symlinks.
+# Run: ctest --test-dir build/<preset> -L acceptance -R WikiText103 -V
+target_sources(mixbench_acceptance_tests PRIVATE
+  tests/acceptance/test_wikitext103_token_digests.cpp)

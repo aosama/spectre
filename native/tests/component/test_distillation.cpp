@@ -1,0 +1,244 @@
+#include <gtest/gtest.h>
+
+#include <filesystem>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+#include "mlx_test_support.hpp"
+#include "scoped_temp_path.hpp"
+#include "mixbench/checkpoint.hpp"
+#include "mixbench/distillation_runner.hpp"
+#include "mixbench/experiment_config.hpp"
+#include "tiny_gpt2.hpp"
+
+namespace mx = mlx::core;
+namespace support = mixbench::testing;
+
+namespace {
+
+// The whole protocol on a two-layer GPT-2 on the CPU: 16 train blocks of 8
+// tokens, micro-batch 2 with accumulation 2, so a step is 32 tokens.
+constexpr int kTrainBlockCount = 16;
+
+support::TinyGpt2Shape two_layer_shape() {
+  support::TinyGpt2Shape shape;
+  shape.layer_count = 2;
+  return shape;
+}
+
+void write_tiny_inputs(const std::filesystem::path& run_directory) {
+  const support::TinyGpt2Shape shape = two_layer_shape();
+  const mx::Device cpu = mx::Device::cpu;
+  std::unordered_map<std::string, mx::array> weights;
+  for (const auto& [weight_name, weight] : support::make_tiny_hugging_face_weights(shape, 51, cpu)) {
+    weights.emplace(weight_name, mx::contiguous(weight));
+  }
+  mx::save_safetensors((run_directory / "weights.safetensors").string(), weights);
+  const std::unordered_map<std::string, mx::array> token_splits = {
+      {"train", support::tiny_token_batch(kTrainBlockCount, shape.context_length, shape.vocabulary_size, 61, cpu)},
+      {"validation", support::tiny_token_batch(4, shape.context_length, shape.vocabulary_size, 62, cpu)},
+      {"test", support::tiny_token_batch(2, shape.context_length, shape.vocabulary_size, 63, cpu)}};
+  mx::save_safetensors((run_directory / "tokens.safetensors").string(), token_splits);
+}
+
+struct TinyDistillationRecipe {
+  std::string stages_yaml;
+  std::string student_extra_yaml;
+  bool resume = false;
+  int stop_after_steps = 0;
+  int save_every_steps = 1;
+  double wall_clock_budget_seconds = 600.0;
+};
+
+std::string tiny_distillation_yaml(const std::filesystem::path& run_directory, const TinyDistillationRecipe& recipe) {
+  std::ostringstream yaml_text;
+  yaml_text << "compute:\n  device: cpu\n"
+            << "gpt2:\n  head_count: 2\n  weights_path: " << (run_directory / "weights.safetensors").string() << "\n"
+            << "data:\n  tokens_path: " << (run_directory / "tokens.safetensors").string() << "\n"
+            << "distillation:\n  student:\n    mixer: softmax\n" << recipe.student_extra_yaml
+            << "  micro_batch: 2\n  accumulation_steps: 2\n  seed: 5\n"
+            << "  resume: " << (recipe.resume ? "true" : "false") << "\n"
+            << "  checkpoint_directory: " << (run_directory / "checkpoints").string() << "\n"
+            << "  run_name: tiny\n  save_every_steps: " << recipe.save_every_steps << "\n"
+            << "  wall_clock_budget_seconds: " << recipe.wall_clock_budget_seconds
+            << "\n  stop_after_steps: " << recipe.stop_after_steps << "\n"
+            << "  stages:\n" << recipe.stages_yaml;
+  return yaml_text.str();
+}
+
+mixbench::DistillationReport distill_tiny(const std::filesystem::path& run_directory,
+                                          const TinyDistillationRecipe& recipe, std::ostringstream& output) {
+  return mixbench::run_distillation(mixbench::parse_experiment_config(tiny_distillation_yaml(run_directory, recipe)),
+                                    output);
+}
+
+std::string layer_matching_stage(const std::string& stage_name, const std::string& comparison_point, int steps,
+                                 double learning_rate) {
+  return "    - name: " + stage_name + "\n      enabled: true\n      objective: layer_output_matching\n" +
+         "      comparison_point: " + comparison_point + "\n      budget_steps: " + std::to_string(steps) +
+         "\n      weight_decay: 0.0\n      gradient_clip_norm: 1.0\n      log_every_steps: 5\n" +
+         "      learning_rate_groups:\n        - {name: mixer, select: [mixer], peak: " +
+         std::to_string(learning_rate) + ", floor: " + std::to_string(learning_rate / 100.0) + "}\n";
+}
+
+std::string whole_model_stage(const std::string& stage_name, const std::string& objective, int steps, bool enabled,
+                              const std::string& extra_yaml = "") {
+  return "    - name: " + stage_name + "\n      enabled: " + (enabled ? "true" : "false") + "\n      objective: " +
+         objective + "\n      budget_steps: " + std::to_string(steps) +
+         "\n      weight_decay: 0.0\n      gradient_clip_norm: 1.0\n      log_every_steps: 1\n" + extra_yaml +
+         "      learning_rate_groups:\n        - {name: mixer, select: [mixer], peak: 1.0e-4, floor: 1.0e-5}\n" +
+         "        - {name: backbone, select: [backbone], peak: 1.0e-5, floor: 1.0e-5}\n";
+}
+
+const mixbench::DistillationStageReport& stage_report(const mixbench::DistillationReport& report,
+                                                      const std::string& stage_name) {
+  for (const mixbench::DistillationStageReport& stage : report.stages) {
+    if (stage.name == stage_name) {
+      return stage;
+    }
+  }
+  throw std::invalid_argument("no stage " + stage_name + " in the report");
+}
+
+void expect_same_student(const std::filesystem::path& expected_file, const std::filesystem::path& actual_file) {
+  const mixbench::TrainingCheckpoint expected = mixbench::load_training_checkpoint(expected_file);
+  const mixbench::TrainingCheckpoint actual = mixbench::load_training_checkpoint(actual_file);
+  ASSERT_EQ(actual.parameters.size(), expected.parameters.size());
+  for (const auto& [parameter_name, parameter] : expected.parameters) {
+    EXPECT_EQ(support::to_host_floats(actual.parameters.at(parameter_name)), support::to_host_floats(parameter))
+        << parameter_name;
+  }
+}
+
+}  // namespace
+
+// The #26 wiring check: a student that is an exact softmax transplant of its own
+// teacher must stay on it. Any wiring fault (dropout left on, the teacher in
+// training mode, a mismatched input, a wrong comparison point) shows up as a loss.
+TEST(Distillation, should_keep_an_exact_transplanted_softmax_student_on_its_teacher_for_20_steps_per_stage) {
+  const support::ScopedTempDirectory run_directory("mixbench_distill_wiring");
+  write_tiny_inputs(run_directory.path());
+  TinyDistillationRecipe recipe;
+  recipe.save_every_steps = 20;
+  recipe.stages_yaml = layer_matching_stage("A_heads", "before_output_projection", 20, 1e-3) +
+                       layer_matching_stage("A_output", "after_output_projection", 20, 1e-3) +
+                       whole_model_stage("B", "logit_kl", 20, true);
+  std::ostringstream output;
+  const mixbench::DistillationReport report = distill_tiny(run_directory.path(), recipe, output);
+  EXPECT_EQ(report.stop_reason, "completed");
+  EXPECT_EQ(report.completed_steps, 60);
+  for (const char* stage_name : {"A_heads", "A_output", "B"}) {
+    const mixbench::DistillationStageReport& stage = stage_report(report, stage_name);
+    EXPECT_EQ(stage.completed_steps, 20) << stage_name;
+    EXPECT_LE(stage.max_loss, 1e-6) << stage_name;
+    EXPECT_LE(stage.last_validation_kl, 1e-6) << stage_name;
+  }
+}
+
+TEST(Distillation, should_lower_stage_a_relative_error_for_a_reinitialized_student) {
+  const support::ScopedTempDirectory run_directory("mixbench_distill_relearn");
+  write_tiny_inputs(run_directory.path());
+  TinyDistillationRecipe recipe;
+  recipe.save_every_steps = 120;
+  recipe.student_extra_yaml = "    reinitialize_mixer_std: 0.02\n";
+  recipe.stages_yaml = layer_matching_stage("A", "after_output_projection", 120, 3e-2);
+  std::ostringstream output;
+  const mixbench::DistillationReport report = distill_tiny(run_directory.path(), recipe, output);
+  const mixbench::DistillationStageReport& stage = stage_report(report, "A");
+  EXPECT_GT(stage.first_loss, 1.0) << "a re-drawn mixer starts far from its teacher";
+  EXPECT_LT(stage.last_loss, 0.5 * stage.first_loss);
+}
+
+TEST(Distillation, should_run_only_the_enabled_stages_in_order) {
+  const support::ScopedTempDirectory run_directory("mixbench_distill_enable");
+  write_tiny_inputs(run_directory.path());
+  TinyDistillationRecipe recipe;
+  recipe.stages_yaml = layer_matching_stage("A", "after_output_projection", 4, 1e-3) +
+                       whole_model_stage("B", "logit_kl", 3, true) + whole_model_stage("C", "cross_entropy", 2, true);
+  recipe.stages_yaml.replace(recipe.stages_yaml.find("enabled: true"), 13, "enabled: false");
+  std::ostringstream output;
+  const mixbench::DistillationReport report = distill_tiny(run_directory.path(), recipe, output);
+  ASSERT_EQ(report.stages.size(), 2u);
+  EXPECT_EQ(report.stages[0].name, "B");
+  EXPECT_EQ(report.stages[1].name, "C");
+  EXPECT_EQ(report.completed_steps, 5);
+  EXPECT_FALSE(std::filesystem::exists(run_directory.path() / "checkpoints" / "tiny.stage-A.safetensors"));
+  EXPECT_TRUE(std::filesystem::exists(run_directory.path() / "checkpoints" / "tiny.stage-C.safetensors"));
+}
+
+// Interrupted twice, in the middle of stage A and in the middle of stage B (which
+// has dropout, so the per-step key matters), the run must end bit-identical to
+// an uninterrupted one.
+TEST(Distillation, should_resume_in_the_middle_of_a_stage_bit_identically) {
+  const support::ScopedTempDirectory straight_directory("mixbench_distill_straight");
+  const support::ScopedTempDirectory resumed_directory("mixbench_distill_resumed");
+  write_tiny_inputs(straight_directory.path());
+  write_tiny_inputs(resumed_directory.path());
+  TinyDistillationRecipe recipe;
+  recipe.save_every_steps = 2;
+  recipe.stages_yaml = layer_matching_stage("A", "before_output_projection", 3, 1e-2) +
+                       whole_model_stage("B", "logit_kl", 4, true, "      residual_dropout: 0.1\n");
+  std::ostringstream output;
+  ASSERT_EQ(distill_tiny(straight_directory.path(), recipe, output).completed_steps, 7);
+  recipe.stop_after_steps = 2;
+  ASSERT_EQ(distill_tiny(resumed_directory.path(), recipe, output).stop_reason, "stop_after_steps");
+  recipe.resume = true;
+  recipe.stop_after_steps = 3;
+  ASSERT_EQ(distill_tiny(resumed_directory.path(), recipe, output).completed_steps, 5);
+  recipe.stop_after_steps = 0;
+  const mixbench::DistillationReport finished = distill_tiny(resumed_directory.path(), recipe, output);
+  EXPECT_EQ(finished.stop_reason, "completed");
+  EXPECT_EQ(finished.completed_steps, 7);
+  expect_same_student(straight_directory.path() / "checkpoints" / "tiny.stage-B.safetensors",
+                      resumed_directory.path() / "checkpoints" / "tiny.stage-B.safetensors");
+}
+
+TEST(Distillation, should_log_tokens_per_second_and_validate_every_n_steps_and_at_the_stage_end) {
+  const support::ScopedTempDirectory run_directory("mixbench_distill_logging");
+  write_tiny_inputs(run_directory.path());
+  TinyDistillationRecipe recipe;
+  recipe.stages_yaml =
+      whole_model_stage("C", "cross_entropy", 5, true, "      validate_every_steps: 2\n      embedding_dropout: 0.1\n");
+  std::ostringstream output;
+  distill_tiny(run_directory.path(), recipe, output);
+  const std::string log_text = output.str();
+  EXPECT_NE(log_text.find("tokens per step"), std::string::npos);
+  EXPECT_NE(log_text.find("tok/s"), std::string::npos);
+  EXPECT_NE(log_text.find("stage C step 2 val"), std::string::npos);
+  EXPECT_NE(log_text.find("stage C step 4 val"), std::string::npos);
+  EXPECT_NE(log_text.find("stage C step 5 val"), std::string::npos) << "the stage end always validates";
+  EXPECT_EQ(log_text.find("stage C step 3 val"), std::string::npos);
+}
+
+TEST(Distillation, should_refuse_to_resume_when_the_stage_budgets_changed_or_nothing_was_saved) {
+  const support::ScopedTempDirectory run_directory("mixbench_distill_changed");
+  write_tiny_inputs(run_directory.path());
+  TinyDistillationRecipe recipe;
+  recipe.resume = true;
+  recipe.stages_yaml = layer_matching_stage("A", "after_output_projection", 4, 1e-3);
+  std::ostringstream output;
+  EXPECT_THROW(distill_tiny(run_directory.path(), recipe, output), std::runtime_error);
+  recipe.resume = false;
+  recipe.stop_after_steps = 3;
+  distill_tiny(run_directory.path(), recipe, output);
+  recipe.resume = true;
+  recipe.stop_after_steps = 0;
+  recipe.stages_yaml = layer_matching_stage("A", "after_output_projection", 2, 1e-3);
+  EXPECT_THROW(distill_tiny(run_directory.path(), recipe, output), std::invalid_argument);
+}
+
+TEST(Distillation, should_stop_before_the_first_step_and_save_nothing_when_the_time_budget_is_spent) {
+  const support::ScopedTempDirectory run_directory("mixbench_distill_budget");
+  write_tiny_inputs(run_directory.path());
+  TinyDistillationRecipe recipe;
+  recipe.wall_clock_budget_seconds = 1e-9;
+  recipe.stages_yaml = layer_matching_stage("A", "after_output_projection", 4, 1e-3);
+  std::ostringstream output;
+  const mixbench::DistillationReport report = distill_tiny(run_directory.path(), recipe, output);
+  EXPECT_EQ(report.stop_reason, "time budget");
+  EXPECT_EQ(report.completed_steps, 0);
+  EXPECT_FALSE(std::filesystem::exists(run_directory.path() / "checkpoints" / "tiny.latest.safetensors"));
+}

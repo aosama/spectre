@@ -1,0 +1,34 @@
+# Issue #26: WikiText-103 -> GPT-2 token blocks, the corpus for distillation.
+#
+# Run from the repo root:
+#   ./native/build/dev-local/mixbench_tokenize --config native/configs/tokenize-wikitext103.yaml
+#
+# Paths are relative to the repo root. data/wikitext-103-raw-v1/ is git-ignored;
+# link it to the Hugging Face cache (see native/README.md, "WikiText-103"):
+#   dataset Salesforce/wikitext, config wikitext-103-raw-v1, revision
+#   b08601e04326c79dfdd32d625aee71d232d685c3: two train shards, validation, test.
+# WikiText-103's validation and test Parquet files are byte-identical to
+# WikiText-2's, so their pins below equal tokenize-wikitext2.yaml's.
+#
+# Tokenization runs on the CPU and never touches the GPU.
+data:
+  tokens_path: data/wikitext103-gpt2-tokens.safetensors
+tokenize:
+  vocabulary_path: weights/gpt2-tokenizer/vocab.json
+  merges_path: weights/gpt2-tokenizer/merges.txt
+  # Shard order is part of the corpus: rows are concatenated in this order.
+  train_parquet_paths:
+    - data/wikitext-103-raw-v1/train-00000-of-00002.parquet
+    - data/wikitext-103-raw-v1/train-00001-of-00002.parquet
+  validation_parquet_path: data/wikitext-103-raw-v1/validation.parquet
+  test_parquet_path: data/wikitext-103-raw-v1/test.parquet
+  block_length: 1024
+  # SHA-256 of each split's little-endian int32 blocks. Train (115718 blocks,
+  # 118496151 tokens from 1801350 rows) was pinned from the first C++ run, on
+  # 2026-12-02; there is no independent reference for it. Validation (242) and
+  # test (277) equal the WikiText-2 pins, which the retired Python export set.
+  # A run that does not reproduce them stops before writing.
+  expected_sha256:
+    train: 97123f5f1a3579dbd91f53cca28ab8cc35502d8daa7c12c4d8bbdeaf9925413d
+    validation: 47fa01750b30f75e74fe380caa0976acfac326d64b0c046b09d940b09046e10c
+    test: bd923ea6e61d1d2ca19180ffad2ca4297434dc3afd5a8800678980b948acdf78

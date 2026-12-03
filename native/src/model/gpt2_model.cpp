@@ -2,6 +2,7 @@
 
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 #include "mixbench/activations.hpp"
 #include "mixbench/affine.hpp"
@@ -65,8 +66,10 @@ mx::array project_mlp(const Gpt2Architecture& architecture, const NamedParameter
   return apply_dropout(projected, options.residual_dropout_probability, options.is_training, stream);
 }
 
+// `taps` may be null; when set, the block appends its mixer input and output.
 mx::array run_block(const Gpt2ModelSpec& spec, const NamedParameters& parameters, int layer_index,
-                    const mx::array& hidden_states, const Gpt2ForwardOptions& options, mx::StreamOrDevice stream) {
+                    const mx::array& hidden_states, const Gpt2ForwardOptions& options, Gpt2MixerTaps* taps,
+                    mx::StreamOrDevice stream) {
   const int d_model = spec.architecture.d_model;
   const mx::array first_normalized = layer_norm(
       hidden_states, require_parameter(parameters, block_parameter_name(layer_index, "ln_1.weight"), {d_model}),
@@ -74,6 +77,10 @@ mx::array run_block(const Gpt2ModelSpec& spec, const NamedParameters& parameters
   // The mixer applies its own output dropout, if any: GPT-2 drops the attention
   // residual, while the SPECTRE transplant (like the Python one) does not.
   const mx::array mixed = spec.mixer->mix(parameters, layer_index, spec.architecture, first_normalized, options, stream);
+  if (taps != nullptr) {
+    taps->mixer_inputs.push_back(first_normalized);
+    taps->mixer_outputs.push_back(mixed);
+  }
   const mx::array after_mixer = mx::add(hidden_states, mixed, stream);
   const mx::array second_normalized = layer_norm(
       after_mixer, require_parameter(parameters, block_parameter_name(layer_index, "ln_2.weight"), {d_model}),
@@ -91,15 +98,13 @@ void validate_mixer(const Gpt2ModelSpec& spec, const Gpt2ForwardOptions& options
   }
 }
 
-}  // namespace
-
-mx::array gpt2_logits(const Gpt2ModelSpec& spec, const NamedParameters& parameters, const mx::array& token_ids,
-                      const Gpt2ForwardOptions& options, mx::StreamOrDevice stream) {
+mx::array forward_logits(const Gpt2ModelSpec& spec, const NamedParameters& parameters, const mx::array& token_ids,
+                         const Gpt2ForwardOptions& options, Gpt2MixerTaps* taps, mx::StreamOrDevice stream) {
   validate_token_ids(token_ids, spec.architecture);
   validate_mixer(spec, options);
   mx::array hidden_states = embed_tokens(spec.architecture, parameters, token_ids, options, stream);
   for (int layer_index = 0; layer_index < spec.architecture.layer_count; ++layer_index) {
-    hidden_states = run_block(spec, parameters, layer_index, hidden_states, options, stream);
+    hidden_states = run_block(spec, parameters, layer_index, hidden_states, options, taps, stream);
   }
   const int d_model = spec.architecture.d_model;
   hidden_states = layer_norm(
@@ -109,6 +114,21 @@ mx::array gpt2_logits(const Gpt2ModelSpec& spec, const NamedParameters& paramete
       require_parameter(parameters, "token_embedding.weight", {spec.architecture.vocabulary_size, d_model});
   // The language-model head is tied to the token embedding and has no bias.
   return mx::matmul(hidden_states, mx::transpose(token_embedding, stream), stream);
+}
+
+}  // namespace
+
+mx::array gpt2_logits(const Gpt2ModelSpec& spec, const NamedParameters& parameters, const mx::array& token_ids,
+                      const Gpt2ForwardOptions& options, mx::StreamOrDevice stream) {
+  return forward_logits(spec, parameters, token_ids, options, nullptr, stream);
+}
+
+Gpt2TappedForward gpt2_logits_with_mixer_taps(const Gpt2ModelSpec& spec, const NamedParameters& parameters,
+                                              const mx::array& token_ids, const Gpt2ForwardOptions& options,
+                                              mx::StreamOrDevice stream) {
+  Gpt2MixerTaps taps;
+  mx::array logits = forward_logits(spec, parameters, token_ids, options, &taps, stream);
+  return Gpt2TappedForward{std::move(logits), std::move(taps)};
 }
 
 mx::array language_model_mean_nll(const Gpt2ModelSpec& spec, const NamedParameters& parameters,

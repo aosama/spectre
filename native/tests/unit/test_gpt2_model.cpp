@@ -90,8 +90,6 @@ TEST(ParameterRoles, should_decay_matrices_that_are_not_biases_or_layer_norms) {
   EXPECT_FALSE(mixbench::parameter_uses_weight_decay("blocks.0.ln_1.weight", vector));
   EXPECT_TRUE(mixbench::is_mixer_parameter("blocks.0.mixer.query_weight"));
   EXPECT_FALSE(mixbench::is_mixer_parameter("token_embedding.weight"));
-  EXPECT_FLOAT_EQ(mixbench::parameter_learning_rate_scale("blocks.0.mlp.up_weight", true), 1.0f / 30.0f);
-  EXPECT_THROW(mixbench::parameter_learning_rate_scale("token_embedding.weight", false), std::invalid_argument);
 }
 
 TEST_P(Gpt2ModelTest, should_reject_an_unknown_hugging_face_tensor) {

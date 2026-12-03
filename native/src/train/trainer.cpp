@@ -1,9 +1,7 @@
 #include "mixbench/trainer.hpp"
 
-#include <atomic>
 #include <chrono>
 #include <cmath>
-#include <csignal>
 #include <functional>
 #include <iomanip>
 #include <limits>
@@ -14,41 +12,22 @@
 #include <utility>
 #include <vector>
 
+#include "mixbench/gradient_accumulation.hpp"
 #include "mixbench/gradient_clipping.hpp"
+#include "mixbench/grouped_adamw.hpp"
 #include "mixbench/lr_schedule.hpp"
 #include "mixbench/model_assembly.hpp"
 #include "mixbench/parameter_roles.hpp"
 #include "mixbench/perplexity.hpp"
 #include "mixbench/token_blocks.hpp"
+#include "mixbench/training_batches.hpp"
+#include "mixbench/training_stop_signals.hpp"
 
 namespace mx = mlx::core;
 
 namespace mixbench {
 
 namespace {
-
-std::atomic<bool> stop_after_this_step{false};
-
-void request_training_stop(int) { stop_after_this_step.store(true); }
-
-class TrainingStopSignals {
- public:
-  TrainingStopSignals() {
-    stop_after_this_step.store(false);
-    previous_interrupt_ = std::signal(SIGINT, request_training_stop);
-    previous_terminate_ = std::signal(SIGTERM, request_training_stop);
-  }
-  ~TrainingStopSignals() {
-    std::signal(SIGINT, previous_interrupt_);
-    std::signal(SIGTERM, previous_terminate_);
-  }
-  TrainingStopSignals(const TrainingStopSignals&) = delete;
-  TrainingStopSignals& operator=(const TrainingStopSignals&) = delete;
-
- private:
-  void (*previous_interrupt_)(int) = SIG_DFL;
-  void (*previous_terminate_)(int) = SIG_DFL;
-};
 
 double seconds_since(std::chrono::steady_clock::time_point started) {
   return std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
@@ -89,23 +68,11 @@ struct MicroBatchDerivative {
   std::vector<mx::array> gradients;
 };
 
-NamedParameters frozen_parameters(const NamedParameters& parameters, const std::vector<std::string>& trainable_names) {
-  NamedParameters frozen = parameters;
-  for (const std::string& parameter_name : trainable_names) {
-    frozen.erase(parameter_name);
-  }
-  return frozen;
-}
-
 MicroBatchDerivative differentiate_micro_batch(const NamedParameters& parameters, const Gpt2ModelSpec& spec,
                                                const Gpt2ForwardOptions& options, const mx::array& token_ids,
                                                const std::vector<std::string>& trainable_names,
                                                mx::StreamOrDevice stream) {
-  std::vector<mx::array> primals;
-  primals.reserve(trainable_names.size());
-  for (const std::string& parameter_name : trainable_names) {
-    primals.push_back(parameters.at(parameter_name));
-  }
+  const std::vector<mx::array> primals = trainable_values(parameters, trainable_names);
   std::vector<int> argument_numbers(trainable_names.size());
   std::iota(argument_numbers.begin(), argument_numbers.end(), 0);
   MeanTokenLoss loss(spec, frozen_parameters(parameters, trainable_names), trainable_names, token_ids, options, stream);
@@ -114,76 +81,44 @@ MicroBatchDerivative differentiate_micro_batch(const NamedParameters& parameters
   return MicroBatchDerivative{loss_and_gradient.first, loss_and_gradient.second};
 }
 
-void add_scaled_gradient(std::vector<mx::array>& accumulated, const std::vector<mx::array>& gradients, float scale,
-                         mx::StreamOrDevice stream) {
-  if (accumulated.empty()) {
-    accumulated.reserve(gradients.size());
-    for (const mx::array& gradient : gradients) {
-      accumulated.push_back(mx::divide(gradient, mx::array(scale), stream));
-    }
-    return;
+std::vector<ParameterGroupSelection> group_selections(const std::vector<ScaledLearningRateGroup>& groups) {
+  std::vector<ParameterGroupSelection> selections;
+  for (const ScaledLearningRateGroup& group : groups) {
+    selections.push_back(group.selection);
   }
-  for (std::size_t gradient_index = 0; gradient_index < accumulated.size(); ++gradient_index) {
-    const mx::array scaled = mx::divide(gradients[gradient_index], mx::array(scale), stream);
-    accumulated[gradient_index] = mx::add(accumulated[gradient_index], scaled, stream);
-  }
+  return selections;
 }
 
-float read_loss(const mx::array& loss) {
-  mx::array loss_value = loss;
-  mx::eval(loss_value);
-  return loss_value.item<float>();
+std::vector<std::string> grouped_trainable_names(const NamedParameters& parameters,
+                                                 const std::vector<ScaledLearningRateGroup>& groups) {
+  std::vector<std::string> trainable_names;
+  for (const GroupedParameterName& grouped : assign_parameter_groups(parameters, group_selections(groups))) {
+    trainable_names.push_back(grouped.parameter_name);
+  }
+  return trainable_names;
 }
 
-void apply_adamw(NamedParameters& parameters, OptimizerMoments& moments, const std::vector<std::string>& trainable_names,
-                 const std::vector<mx::array>& gradients, const OptimizerStepRequest& request,
-                 mx::StreamOrDevice stream) {
-  std::vector<mx::array> updated_tensors;
-  for (std::size_t parameter_index = 0; parameter_index < trainable_names.size(); ++parameter_index) {
-    const std::string& parameter_name = trainable_names[parameter_index];
-    const mx::array& parameter = parameters.at(parameter_name);
-    if (!moments.by_name.contains(parameter_name)) {
-      moments.by_name.insert_or_assign(parameter_name, zero_adam_moment(parameter, stream));
-    }
-    const float decay = parameter_uses_weight_decay(parameter_name, parameter) ? request.weight_decay : 0.0f;
-    const float learning_rate =
-        request.learning_rate * parameter_learning_rate_scale(parameter_name, request.cotraining);
-    parameters.insert_or_assign(
-        parameter_name, adamw_update(parameter, gradients[parameter_index], moments.by_name.at(parameter_name),
-                                     request.adam_step_index, learning_rate, decay, request.adam, stream));
-    updated_tensors.push_back(parameters.at(parameter_name));
-    updated_tensors.push_back(moments.by_name.at(parameter_name).first_moment);
-    updated_tensors.push_back(moments.by_name.at(parameter_name).second_moment);
+// The rate is the schedule's float rate times the group's scale, multiplied in
+// float, as the pre-group trainer did, so default groups give identical updates.
+GroupedAdamWStep grouped_step(const NamedParameters& parameters, const OptimizerStepRequest& request) {
+  GroupedAdamWStep step;
+  for (const GroupedParameterName& grouped :
+       assign_parameter_groups(parameters, group_selections(request.learning_rate_groups))) {
+    step.trainable_names.push_back(grouped.parameter_name);
+    const ScaledLearningRateGroup& group = request.learning_rate_groups[grouped.group_index];
+    step.learning_rates.push_back(request.learning_rate * static_cast<float>(group.learning_rate_scale));
+    step.weight_decays.push_back(group.weight_decay ? static_cast<float>(*group.weight_decay) : request.weight_decay);
   }
-  mx::eval(updated_tensors);
-}
-
-int steps_in_one_epoch(int block_count, int micro_batch, int accumulation_steps) {
-  const int effective_batch = micro_batch * accumulation_steps;
-  if (block_count < effective_batch) {
-    throw std::invalid_argument("the training split has fewer blocks than one effective batch");
-  }
-  return block_count / effective_batch;
+  step.adam_step_index = request.adam_step_index;
+  step.adam = request.adam;
+  return step;
 }
 
 std::vector<mx::array> batches_for_step(const mx::array& train_blocks, int completed_steps, int epoch_step_count,
                                         const TrainingRunConfig& training, mx::StreamOrDevice stream) {
-  const int epoch = completed_steps / epoch_step_count;
-  const int step_in_epoch = completed_steps % epoch_step_count;
-  const std::uint32_t order_seed = static_cast<std::uint32_t>(training.seed) + static_cast<std::uint32_t>(epoch);
-  const std::vector<int> block_order = seeded_block_order(train_blocks.shape(0), order_seed);
-  const int effective_batch = training.micro_batch * training.accumulation_steps;
-  const int first_block = step_in_epoch * effective_batch;
-  std::vector<mx::array> batches;
-  for (int micro_index = 0; micro_index < training.accumulation_steps; ++micro_index) {
-    std::vector<int> block_indices(static_cast<std::size_t>(training.micro_batch));
-    for (int row_index = 0; row_index < training.micro_batch; ++row_index) {
-      block_indices[static_cast<std::size_t>(row_index)] =
-          block_order[static_cast<std::size_t>(first_block + micro_index * training.micro_batch + row_index)];
-    }
-    batches.push_back(gather_token_blocks(train_blocks, block_indices, stream));
-  }
-  return batches;
+  return micro_batches_for_step(train_blocks, completed_steps, epoch_step_count,
+                                BatchSelection{training.micro_batch, training.accumulation_steps, training.seed},
+                                stream);
 }
 
 Gpt2ForwardOptions training_forward_options(const TrainingRunConfig& training) {
@@ -263,7 +198,7 @@ void restore_resume(const TrainingRunConfig& training, TrainingRun& run, std::os
   run.bad_epochs = checkpoint.bad_epochs;
   run.best_validation_loss = checkpoint.best_validation_loss;
   if (run.completed_steps > 0) {
-    for (const std::string& parameter_name : trainable_parameter_names(run.model.parameters, training.cotraining)) {
+    for (const std::string& parameter_name : grouped_trainable_names(run.model.parameters, training.learning_rate_groups)) {
       if (!run.moments.by_name.contains(parameter_name)) {
         throw std::invalid_argument("resume checkpoint is missing the Adam moment for '" + parameter_name + "'");
       }
@@ -291,7 +226,7 @@ TrainingRun prepare_training_run(const ExperimentConfig& experiment, const Train
 // Empty while training may continue; otherwise why it must stop before the next step.
 std::string stop_reason_before_step(const TrainingRunConfig& training,
                                     std::chrono::steady_clock::time_point training_started) {
-  if (stop_after_this_step.load()) {
+  if (training_stop_requested()) {
     return "signal";
   }
   if (seconds_since(training_started) > training.wall_clock_budget_seconds) {
@@ -335,7 +270,7 @@ OptimizerStepRequest step_request(const Gpt2ModelSpec& spec, const TrainingRunCo
   OptimizerStepRequest request;
   request.spec = spec;
   request.forward_options = training_forward_options(training);
-  request.cotraining = training.cotraining;
+  request.learning_rate_groups = training.learning_rate_groups;
   request.learning_rate = static_cast<float>(learning_rate_at_step(completed_steps, total_steps, schedule));
   request.weight_decay = static_cast<float>(training.weight_decay);
   request.gradient_clip_norm = static_cast<float>(training.gradient_clip_norm);
@@ -364,7 +299,8 @@ OptimizerStepOutcome one_optimizer_step(NamedParameters& parameters, OptimizerMo
   if (token_batches.empty()) {
     throw std::invalid_argument("an optimizer step needs at least one micro-batch");
   }
-  const std::vector<std::string> trainable_names = trainable_parameter_names(parameters, request.cotraining);
+  const GroupedAdamWStep grouped_adamw_step = grouped_step(parameters, request);
+  const std::vector<std::string>& trainable_names = grouped_adamw_step.trainable_names;
   const float accumulation_scale = static_cast<float>(token_batches.size());
   std::vector<mx::array> accumulated_gradients;
   double loss_sum = 0.0;
@@ -379,16 +315,20 @@ OptimizerStepOutcome one_optimizer_step(NamedParameters& parameters, OptimizerMo
     const MicroBatchDerivative derivative =
         differentiate_micro_batch(parameters, request.spec, request.forward_options, token_batches[batch_index],
                                   trainable_names, stream);
-    loss_sum += static_cast<double>(read_loss(derivative.loss)) / static_cast<double>(token_batches.size());
+    loss_sum += static_cast<double>(read_scalar_float(derivative.loss)) / static_cast<double>(token_batches.size());
     add_scaled_gradient(accumulated_gradients, derivative.gradients, accumulation_scale, stream);
     mx::eval(accumulated_gradients);
   }
   clip_gradients_by_global_norm(accumulated_gradients, request.gradient_clip_norm, stream);
-  apply_adamw(parameters, moments, trainable_names, accumulated_gradients, request, stream);
+  apply_grouped_adamw(parameters, moments, accumulated_gradients, grouped_adamw_step, stream);
   return OptimizerStepOutcome{static_cast<float>(loss_sum)};
 }
 
 TrainingReport run_training(const ExperimentConfig& experiment, std::ostream& output) {
+  // The budget covers the whole invocation, loading included. Starting the clock
+  // just before the loop let two steady_clock reads one 24 MHz tick apart return
+  // the same time, so a 1e-9 s budget sometimes ran a step (a flaky test).
+  const auto training_started = std::chrono::steady_clock::now();
   apply_compute_config(experiment);
   const TrainingRunConfig& training = require_training_run(experiment);
   mx::random::seed(static_cast<std::uint64_t>(training.seed));
@@ -401,7 +341,6 @@ TrainingReport run_training(const ExperimentConfig& experiment, std::ostream& ou
                                   std::to_string(epoch_step_count));
   ProgressReporter reporter("train", output, true);
   [[maybe_unused]] const TrainingStopSignals stop_signals;
-  const auto training_started = std::chrono::steady_clock::now();
   std::string stop_reason = "completed";
   while (run.completed_steps < total_steps) {
     stop_reason = stop_reason_before_step(training, training_started);

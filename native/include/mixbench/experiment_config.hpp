@@ -8,6 +8,8 @@
 
 #include <mlx/mlx.h>
 
+#include "mixbench/distillation_config.hpp"
+#include "mixbench/learning_rate_groups.hpp"
 #include "mixbench/matmul_precision.hpp"
 #include "mixbench/method_sections.hpp"
 #include "mixbench/probe_config.hpp"
@@ -60,6 +62,9 @@ struct TrainingRunConfig {
   float embedding_dropout = 0;
   float residual_dropout = 0;
   float attention_dropout = 0;
+  // Issue #26. Optional key `learning_rate_groups`; without it, the groups
+  // `cotraining` implies (mixer, plus backbone at 1/30 under co-training).
+  std::vector<ScaledLearningRateGroup> learning_rate_groups;
 };
 
 struct EvaluationConfig {
@@ -125,7 +130,10 @@ struct GpuProfileConfig {
 struct WikiText2TokenizeConfig {
   std::string vocabulary_path;   // GPT-2 vocab.json
   std::string merges_path;       // GPT-2 merges.txt
-  std::string train_parquet_path;
+  // Train shards in order; their rows are concatenated before the join, as the
+  // Hugging Face loader does. WikiText-2 has one file, WikiText-103 two
+  // (YAML: train_parquet_path for one file, train_parquet_paths for a list).
+  std::vector<std::string> train_parquet_paths;
   std::string validation_parquet_path;
   std::string test_parquet_path;
   int block_length = 0;
@@ -148,6 +156,8 @@ struct ExperimentConfig {
   std::optional<WikiText2TokenizeConfig> tokenize;
   // #25 E0.4: the closeness probes, read by mixbench_probes (probe_config.hpp).
   std::optional<ProbeSuiteConfig> probes;
+  // Issue #26: the `distillation` section, read by mixbench_distill.
+  std::optional<DistillationConfig> distillation;
 };
 
 // Throws std::invalid_argument for an unknown key, a missing required key, or a
@@ -170,5 +180,6 @@ const ScalingBenchmarkConfig& require_scaling(const ExperimentConfig& experiment
 const GpuProfileConfig& require_gpu_profile(const ExperimentConfig& experiment);
 const WikiText2TokenizeConfig& require_tokenize(const ExperimentConfig& experiment);
 const ProbeSuiteConfig& require_probes(const ExperimentConfig& experiment);
+const DistillationConfig& require_distillation(const ExperimentConfig& experiment);
 
 }  // namespace mixbench

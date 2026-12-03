@@ -1,0 +1,47 @@
+# E0.2 stage A (#25, #26): GPT-2 small with every attention block re-drawn
+# (N(0, 0.02) matrices, zero vectors) and relearned by teacher-forced per-layer
+# matching against the pretrained softmax teacher, on 20M WikiText-103 tokens.
+# Only the mixers train; the backbone is frozen because no group selects it.
+# 8 x 4 x 1024 = 32768 tokens per step, so 611 steps.
+#
+# Needs data/wikitext103-gpt2-tokens.safetensors (tokenize-wikitext103.yaml).
+# Interrupt with Ctrl-C and rerun with resume: true; the run continues
+# bit-identically from the last save.
+#
+# Run:  native/build/dev-local/mixbench_distill --config native/configs/distill-e0.2-relearned-softmax-stage-a.yaml
+compute:
+  device: gpu
+  matmul_precision: float32
+gpt2:
+  head_count: 12
+  weights_path: weights/gpt2-small.safetensors
+data:
+  tokens_path: data/wikitext103-gpt2-tokens.safetensors
+distillation:
+  student:
+    mixer: softmax
+    reinitialize_mixer_std: 0.02
+  micro_batch: 8
+  accumulation_steps: 4
+  seed: 42
+  resume: false
+  checkpoint_directory: checkpoints
+  run_name: e0.2-relearned-softmax
+  save_every_steps: 25
+  wall_clock_budget_seconds: 21600
+  validation_block_count: 0
+  stages:
+    - name: A
+      enabled: true
+      objective: layer_output_matching
+      comparison_point: after_output_projection
+      budget_tokens: 20000000
+      warmup_steps: 50
+      # Stage A has no decay: matching is a regression onto fixed targets, and
+      # decay would pull the re-drawn weights back toward zero.
+      weight_decay: 0.0
+      gradient_clip_norm: 1.0
+      log_every_steps: 10
+      validate_every_steps: 100
+      learning_rate_groups:
+        - {name: mixer, select: [mixer], peak: 1.0e-3, floor: 1.0e-5}
