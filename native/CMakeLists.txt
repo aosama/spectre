@@ -97,6 +97,7 @@ include(methods/softmax_attention/method.cmake)
 include(methods/spectre/method.cmake)
 include(methods/caracal/method.cmake)
 include(methods/hedgehog_linear_attention/method.cmake)
+include(methods/sliding_window_attention/method.cmake)
 
 # The scaling benchmark (T4.2) and the layer it shares with the GPU kernel
 # profile (T4.3) are not attention methods, so they live under src/bench and are
@@ -135,6 +136,13 @@ add_library(mixbench_core STATIC
   src/train/trainer.cpp
   src/eval/perplexity.cpp
   src/eval/leakage_probe.cpp
+  src/eval/probe_sequences.cpp
+  src/eval/induction_probe.cpp
+  src/eval/mqar_probe.cpp
+  src/eval/position_loss_probe.cpp
+  src/eval/probe_suite.cpp
+  src/reporting/probe_report.cpp
+  src/config/probe_config.cpp
   src/cli/command_line.cpp
   ${MIXBENCH_METHOD_SOURCES}
   ${MIXBENCH_BENCH_SOURCES})
@@ -207,6 +215,12 @@ mixbench_add_test_suite(mixbench_unit_tests unit
   tests/unit/test_sha256_digest.cpp
   tests/unit/test_token_block_writer.cpp
   tests/unit/test_wikitext2_tokenization.cpp
+  tests/unit/test_probe_config.cpp
+  tests/unit/test_probe_sequences.cpp
+  tests/unit/test_induction_probe.cpp
+  tests/unit/test_mqar_probe.cpp
+  tests/unit/test_position_loss_probe.cpp
+  tests/unit/test_probe_report.cpp
   ${MIXBENCH_UNIT_TEST_SOURCES})
 # The reader tests write small Parquet files of their own, so the suite needs
 # Arrow and Parquet directly, not only through mixbench_corpus.
@@ -256,3 +270,8 @@ target_link_libraries(mixbench_scaling PRIVATE mixbench_core mixbench_warnings)
 # tokenizes them with GPT-2's BPE and writes the token-block file.
 add_executable(mixbench_tokenize apps/mixbench_tokenize.cpp)
 target_link_libraries(mixbench_tokenize PRIVATE mixbench_corpus mixbench_warnings)
+
+# #25 E0.4: --config probes-*.yaml runs the closeness probes (induction, MQAR, per-position loss and
+# logit KL) on one model and writes CSV and Markdown into the config's output directory.
+add_executable(mixbench_probes apps/mixbench_probes.cpp)
+target_link_libraries(mixbench_probes PRIVATE mixbench_core mixbench_warnings)

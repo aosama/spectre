@@ -52,3 +52,24 @@ scaling:
     # comparison curve, not a clean quadratic.
     - label: "softmax attention"
       mixer: softmax
+    # E0.3 (#25): sliding-window softmax, block-banded tiles of w tokens that each read their own and
+    # the previous tile (2w keys), so work and memory are O(n * w): linear in n for a fixed window. The
+    # tiled kernel is used instead of MLX's fused window because the fused window has no backward pass
+    # (it falls back to a dense n x n matmul under gradients), which would make this sweep quadratic.
+    # The 1.15 ceiling is the time slope; the report also prints the memory slope, which the issue
+    # expects at or below 1.10.
+    - label: "sliding window w=64"
+      mixer: sliding_window
+      maximum_time_slope: 1.15
+      settings:
+        window_size: 64
+    - label: "sliding window w=128"
+      mixer: sliding_window
+      maximum_time_slope: 1.15
+      settings:
+        window_size: 128
+    - label: "sliding window w=256"
+      mixer: sliding_window
+      maximum_time_slope: 1.15
+      settings:
+        window_size: 256

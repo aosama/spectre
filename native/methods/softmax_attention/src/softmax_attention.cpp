@@ -23,13 +23,14 @@ mx::array split_heads(const mx::array& projection, int head_count, mx::StreamOrD
   return mx::transpose(by_head, {0, 2, 1, 3}, stream);
 }
 
-mx::array merge_heads(const mx::array& head_states, mx::StreamOrDevice stream) {
-  const int batch_size = head_states.shape(0);
-  const int head_count = head_states.shape(1);
-  const int sequence_length = head_states.shape(2);
-  const int head_width = head_states.shape(3);
-  const mx::array token_major = mx::transpose(head_states, {0, 2, 1, 3}, stream);
-  return mx::reshape(token_major, {batch_size, sequence_length, head_count * head_width}, stream);
+// The fused projection is [queries | keys | values] along its last axis; third 0, 1, 2 picks one.
+mx::array heads_of_third(const mx::array& query_key_value, int third, int head_count, mx::StreamOrDevice stream) {
+  const int batch_size = query_key_value.shape(0);
+  const int sequence_length = query_key_value.shape(1);
+  const int d_model = query_key_value.shape(2) / 3;
+  return split_heads(
+      mx::slice(query_key_value, {0, 0, third * d_model}, {batch_size, sequence_length, (third + 1) * d_model}, stream),
+      head_count, stream);
 }
 
 mx::array fused_causal_attention(const mx::array& queries, const mx::array& keys, const mx::array& values,
@@ -59,11 +60,8 @@ mx::array manual_causal_attention(const mx::array& queries, const mx::array& key
 
 }  // namespace
 
-mx::array softmax_causal_attention(const mx::array& query_key_value_weight, const mx::array& query_key_value_bias,
-                                   const mx::array& output_weight, const mx::array& output_bias,
-                                   const mx::array& normalized_hidden, int head_count,
-                                   float attention_dropout_probability, bool is_training,
-                                   mx::StreamOrDevice stream) {
+AttentionHeads project_attention_heads(const mx::array& query_key_value_weight, const mx::array& query_key_value_bias,
+                                       const mx::array& normalized_hidden, int head_count, mx::StreamOrDevice stream) {
   if (normalized_hidden.ndim() != 3) {
     throw std::invalid_argument("softmax attention expects normalized hidden states of rank 3");
   }
@@ -72,31 +70,52 @@ mx::array softmax_causal_attention(const mx::array& query_key_value_weight, cons
     throw std::invalid_argument("head_count must be positive and divide d_model");
   }
   const mx::array query_key_value = affine(normalized_hidden, query_key_value_weight, query_key_value_bias, stream);
-  const mx::array queries = split_heads(mx::slice(query_key_value, {0, 0, 0},
-                                                  {query_key_value.shape(0), query_key_value.shape(1), d_model}, stream),
-                                        head_count, stream);
-  const mx::array keys = split_heads(
-      mx::slice(query_key_value, {0, 0, d_model},
-                {query_key_value.shape(0), query_key_value.shape(1), 2 * d_model}, stream),
-      head_count, stream);
-  const mx::array values = split_heads(
-      mx::slice(query_key_value, {0, 0, 2 * d_model},
-                {query_key_value.shape(0), query_key_value.shape(1), 3 * d_model}, stream),
-      head_count, stream);
-  const float scale = 1.0f / std::sqrt(static_cast<float>(d_model / head_count));
+  return AttentionHeads{heads_of_third(query_key_value, 0, head_count, stream),
+                        heads_of_third(query_key_value, 1, head_count, stream),
+                        heads_of_third(query_key_value, 2, head_count, stream)};
+}
+
+mx::array merge_attention_heads(const mx::array& head_states, mx::StreamOrDevice stream) {
+  const int batch_size = head_states.shape(0);
+  const int head_count = head_states.shape(1);
+  const int sequence_length = head_states.shape(2);
+  const int head_width = head_states.shape(3);
+  const mx::array token_major = mx::transpose(head_states, {0, 2, 1, 3}, stream);
+  return mx::reshape(token_major, {batch_size, sequence_length, head_count * head_width}, stream);
+}
+
+mx::array causal_attention_over_heads(const AttentionHeads& heads, float attention_dropout_probability,
+                                      bool is_training, mx::StreamOrDevice stream) {
+  const float scale = 1.0f / std::sqrt(static_cast<float>(heads.queries.shape(3)));
   const bool use_fused_attention = attention_dropout_probability == 0.0f;
-  const mx::array mixed_heads = use_fused_attention
-                                    ? fused_causal_attention(queries, keys, values, scale, stream)
-                                    : manual_causal_attention(queries, keys, values, scale, attention_dropout_probability,
-                                                              is_training, stream);
-  return affine(merge_heads(mixed_heads, stream), output_weight, output_bias, stream);
+  return use_fused_attention
+             ? fused_causal_attention(heads.queries, heads.keys, heads.values, scale, stream)
+             : manual_causal_attention(heads.queries, heads.keys, heads.values, scale, attention_dropout_probability,
+                                       is_training, stream);
+}
+
+mx::array softmax_causal_attention(const mx::array& query_key_value_weight, const mx::array& query_key_value_bias,
+                                   const mx::array& output_weight, const mx::array& output_bias,
+                                   const mx::array& normalized_hidden, int head_count,
+                                   float attention_dropout_probability, bool is_training,
+                                   mx::StreamOrDevice stream) {
+  const AttentionHeads heads =
+      project_attention_heads(query_key_value_weight, query_key_value_bias, normalized_hidden, head_count, stream);
+  const mx::array mixed_heads = causal_attention_over_heads(heads, attention_dropout_probability, is_training, stream);
+  return affine(merge_attention_heads(mixed_heads, stream), output_weight, output_bias, stream);
 }
 
 std::string SoftmaxAttentionMixer::name() const { return "softmax"; }
 
+SoftmaxAttentionMixer::SoftmaxAttentionMixer(SoftmaxMethodSettings settings) : settings_(settings) {}
+
 void SoftmaxAttentionMixer::transplant_block(NamedParameters& parameters, int layer_index,
-                                             const Gpt2Architecture& architecture, mx::StreamOrDevice) const {
-  // Nothing to replace: these are the tensors the import produced. The shape
+                                             const Gpt2Architecture& architecture, mx::StreamOrDevice stream) const {
+  if (settings_.initialization == AttentionInitialization::RandomNormal) {
+    reinitialize_attention_block(parameters, layer_index, architecture, settings_.seed, stream);
+    return;
+  }
+  // Pretrained: nothing to replace, these are the tensors the import produced. The shape
   // check still runs so a broken import fails at load, not mid-training.
   const int d_model = architecture.d_model;
   require_parameter(parameters, block_parameter_name(layer_index, "mixer.qkv_weight"), {d_model, 3 * d_model});
@@ -121,10 +140,11 @@ bool SoftmaxAttentionMixer::supports_attention_dropout() const { return true; }
 bool SoftmaxAttentionMixer::claims_causality() const { return true; }
 
 std::shared_ptr<const TokenMixer> make_softmax_attention_mixer(const MethodSections& method_sections) {
-  if (method_sections.contains("softmax")) {
-    throw std::invalid_argument("the softmax mixer takes no settings; remove methods.softmax");
+  const auto section = method_sections.find("softmax");
+  if (section == method_sections.end()) {
+    return std::make_shared<SoftmaxAttentionMixer>();
   }
-  return std::make_shared<SoftmaxAttentionMixer>();
+  return std::make_shared<SoftmaxAttentionMixer>(parse_softmax_method_section(section->second));
 }
 
 }  // namespace mixbench::softmax_attention

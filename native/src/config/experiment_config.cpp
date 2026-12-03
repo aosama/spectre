@@ -15,9 +15,9 @@ namespace mixbench {
 
 namespace {
 
-constexpr std::array<std::string_view, 10> kTopLevelKeys = {
-    "compute", "gpt2",    "data",     "methods",     "training",
-    "eval",    "leakage", "scaling", "gpu_profile", "tokenize"};
+constexpr std::array<std::string_view, 11> kTopLevelKeys = {
+    "compute", "gpt2",    "data",     "methods",     "training", "eval",
+    "leakage", "scaling", "gpu_profile", "tokenize", "probes"};
 
 constexpr std::array<std::string_view, 2> kComputeKeys = {"device", "matmul_precision"};
 constexpr std::array<std::string_view, 2> kGpt2Keys = {"head_count", "weights_path"};
@@ -520,6 +520,9 @@ ExperimentConfig parse_experiment_config(const std::string& yaml_text) {
   if (document["tokenize"]) {
     experiment.tokenize = read_tokenize(require_mapping(document, "tokenize"));
   }
+  if (document["probes"]) {
+    experiment.probes = parse_probe_suite_section(YAML::Dump(require_mapping(document, "probes")));
+  }
   return experiment;
 }
 
@@ -567,6 +570,10 @@ const GpuProfileConfig& require_gpu_profile(const ExperimentConfig& experiment) 
 
 const WikiText2TokenizeConfig& require_tokenize(const ExperimentConfig& experiment) {
   return require_section(experiment.tokenize, "tokenize");
+}
+
+const ProbeSuiteConfig& require_probes(const ExperimentConfig& experiment) {
+  return require_section(experiment.probes, "probes");
 }
 
 const LeakageProbeConfig& require_leakage(const ExperimentConfig& experiment) {

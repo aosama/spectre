@@ -1,0 +1,17 @@
+# E0.3 (#25): zero-shot test perplexity of pretrained GPT-2 with a sliding window of 128 tokens and no
+# fine-tuning, the number to put beside the fine-tuned window result.
+compute:
+  device: cpu
+methods:
+  sliding_window:
+    window_size: 128
+gpt2:
+  head_count: 12
+  weights_path: weights/gpt2-small.safetensors
+data:
+  tokens_path: data/wikitext2-gpt2-tokens.safetensors
+eval:
+  mixer: sliding_window
+  split: test
+  micro_batch: 1
+  checkpoint_path: ""

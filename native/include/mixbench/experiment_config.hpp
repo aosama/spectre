@@ -10,6 +10,7 @@
 
 #include "mixbench/matmul_precision.hpp"
 #include "mixbench/method_sections.hpp"
+#include "mixbench/probe_config.hpp"
 
 namespace mixbench {
 
@@ -145,6 +146,8 @@ struct ExperimentConfig {
   std::optional<ScalingBenchmarkConfig> scaling;
   std::optional<GpuProfileConfig> gpu_profile;
   std::optional<WikiText2TokenizeConfig> tokenize;
+  // #25 E0.4: the closeness probes, read by mixbench_probes (probe_config.hpp).
+  std::optional<ProbeSuiteConfig> probes;
 };
 
 // Throws std::invalid_argument for an unknown key, a missing required key, or a
@@ -166,5 +169,6 @@ const LeakageProbeConfig& require_leakage(const ExperimentConfig& experiment);
 const ScalingBenchmarkConfig& require_scaling(const ExperimentConfig& experiment);
 const GpuProfileConfig& require_gpu_profile(const ExperimentConfig& experiment);
 const WikiText2TokenizeConfig& require_tokenize(const ExperimentConfig& experiment);
+const ProbeSuiteConfig& require_probes(const ExperimentConfig& experiment);
 
 }  // namespace mixbench

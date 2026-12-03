@@ -5,9 +5,34 @@
 #include <mlx/mlx.h>
 
 #include "mixbench/method_sections.hpp"
+#include "mixbench/softmax_attention/softmax_settings.hpp"
 #include "mixbench/token_mixer.hpp"
 
 namespace mixbench::softmax_attention {
+
+// Per-head queries, keys and values, each (batch, heads, tokens, head_width). Other
+// mixers that keep GPT-2's attention weights (the sliding window, #25) reuse this
+// layout so they differ from softmax only in which keys a query may read.
+struct AttentionHeads {
+  mlx::core::array queries;
+  mlx::core::array keys;
+  mlx::core::array values;
+};
+
+// The fused c_attn projection, split into heads. Throws std::invalid_argument for a hidden
+// state that is not rank 3 or a head count that does not divide d_model.
+AttentionHeads project_attention_heads(const mlx::core::array& query_key_value_weight,
+                                       const mlx::core::array& query_key_value_bias,
+                                       const mlx::core::array& normalized_hidden, int head_count,
+                                       mlx::core::StreamOrDevice stream = {});
+
+// (batch, heads, tokens, head_width) -> (batch, tokens, heads * head_width).
+mlx::core::array merge_attention_heads(const mlx::core::array& head_states, mlx::core::StreamOrDevice stream = {});
+
+// Full causal attention over already-split heads: MLX's fused kernel when the attention dropout is 0,
+// the explicit mask otherwise. Returns (batch, heads, tokens, head_width).
+mlx::core::array causal_attention_over_heads(const AttentionHeads& heads, float attention_dropout_probability,
+                                             bool is_training, mlx::core::StreamOrDevice stream = {});
 
 // Causal softmax attention, the GPT-2 mixer and the O(n^2) baseline every method is compared with.
 // query_key_value_* is the fused c_attn projection, (d_model, 3 * d_model) and (3 * d_model).
@@ -26,6 +51,8 @@ mlx::core::array softmax_causal_attention(const mlx::core::array& query_key_valu
 // tensors, and the output gets GPT-2's residual dropout.
 class SoftmaxAttentionMixer : public TokenMixer {
  public:
+  SoftmaxAttentionMixer() = default;
+  explicit SoftmaxAttentionMixer(SoftmaxMethodSettings settings);
   std::string name() const override;
   void transplant_block(NamedParameters& parameters, int layer_index, const Gpt2Architecture& architecture,
                         mlx::core::StreamOrDevice stream) const override;
@@ -34,9 +61,13 @@ class SoftmaxAttentionMixer : public TokenMixer {
                        mlx::core::StreamOrDevice stream) const override;
   bool supports_attention_dropout() const override;
   bool claims_causality() const override;
+
+ private:
+  SoftmaxMethodSettings settings_;
 };
 
-// Registry factory. The method has no settings, so a `methods.softmax` section is rejected.
+// Registry factory. Without a `methods.softmax` section the mixer keeps the pretrained attention. A
+// section must carry `attention_initialization` (see softmax_settings.hpp); an empty one is rejected.
 std::shared_ptr<const TokenMixer> make_softmax_attention_mixer(const MethodSections& method_sections);
 
 }  // namespace mixbench::softmax_attention

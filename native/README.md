@@ -150,9 +150,40 @@ The corpus is pinned by the SHA-256 of each split's little-endian int32 bytes, t
 ./native/build/dev-local/mixbench_leakage --config native/configs/leakage-gpt2-baseline.yaml
 ```
 
+## Fair baselines and closeness probes (#25, E0)
+
+Everything in this section belongs to Issue #25 and sits in its own files, so it can be read without the rest.
+
+**Sliding-window softmax attention** (`mixer: sliding_window`, `methods/sliding_window_attention/`). Query `i` reads the `window_size` keys `j` with `0 <= i - j < window_size`, with GPT-2's own pretrained projections, so a window of 1024 on 1024-token blocks is plain softmax and reproduces the baseline test perplexity exactly (30.3257 on the CPU in float32, for both; `eval-window-1024-zeroshot-gpu.yaml` and `eval-gpt2-baseline-gpu.yaml` are the GPU pair). MLX 0.32.5's fused window has no backward pass (under gradients it falls back to a dense n x n matmul and warns "window support for backward attention is NYI"), so the kernel is block-banded tiles instead: queries are cut into tiles of `window_size` tokens, each tile reads its own keys plus the previous tile's under one fixed `(w, 2w)` mask, and the whole thing is matmul, `where` and softmax. Cost and memory are O(n * w) in both passes, on CPU and GPU. The setting has no default:
+
+```yaml
+methods:
+  sliding_window:
+    window_size: 128
+```
+
+Recipes: `train-window-{64,128,256}.yaml` (the frozen recipe of `train-softmax-control.yaml`, only the window and run name differ), `eval-window-{64,128,256}.yaml` (the fine-tuned checkpoints), `eval-window-{64,128,256,1024}-zeroshot.yaml` (no fine-tune; the 1024 one is CPU and identical to `eval-gpt2-baseline.yaml` apart from the mixer), `leakage-window-{64,128,256}.yaml`, and three `sliding window w=...` cases in `bench-scaling.yaml`. The scaling report prints both the time and the memory slope; only the time slope has a ceiling (1.15) in the config.
+
+**Re-learned softmax (E0.2).** `methods.softmax` re-draws the attention projections from N(0, 0.02) with zero biases, so a run measures what the training protocol alone can recover with a perfect mixer class. Without a `methods.softmax` section the pretrained attention is kept. The section requires `attention_initialization` (`pretrained` or `random_normal`) and takes an optional `seed`:
+
+```yaml
+methods:
+  softmax:
+    attention_initialization: random_normal
+    seed: 0
+```
+
+**Probes** (`mixbench_probes --config probes-*.yaml`, `src/eval/*_probe.cpp`). One top-level `probes` section picks the subject model (`mixer` plus a `checkpoint_path`, empty for the transplanted Hugging Face weights) and any of three probes:
+
+- `induction`: `<|endoftext|>` + R + R with R uniform random tokens, for each repeat length. Reports first-copy NLL (about ln 50257) and second-copy NLL and top-1; the second copy's first token is excluded. An optional `negative_control` makes the app exit 3 when a short length does not pass and a long one does not fail, which is how `probes-window-64-zeroshot.yaml` proves the probe can tell a copier from a non-copier.
+- `mqar`: multi-query associative recall on the model itself (BOS, D distinct key-value pairs, min(D, 64) queried keys each followed by its value), accuracy against D. The report states when accuracy at 16 pairs is below the floor, meaning the probe is not informative.
+- `position_loss`: mean NLL at every position (CSV plus 0-63, 64-255, 256-1022 buckets) and KL(reference || subject) to each listed softmax reference (pretrained GPT-2, or a control checkpoint). The KL is a private copy (`probe_logit_kl_per_position`, marked TODO) until the shared logit-divergence module of #26 lands.
+
+Outputs go to the section's `output_directory`: `induction.csv`, `mqar.csv`, `position_loss.csv`, `probes.md`. Sequences are a pure function of the seed (a fixed splitmix64 generator, not `std::uniform_int_distribution`), so a seed names the same sequences on every machine.
+
 ## Configuration
 
-Executables take exactly one `--config <file.yaml>` argument; there are no behavior-changing environment variables. A config file is a set of top-level sections (`compute`, `gpt2`, `data`, `methods`, `training`, `eval`, `leakage`, `scaling`, `tokenize`), and each is parsed by its own loader, which rejects unknown keys and invalid values. `training.mixer` and `eval.mixer` name a registered mixer (`softmax`, `spectre`, `caracal`, `layered`, `hedgehog`). Each method's own settings live under `methods.<name>` and only that method reads them:
+Executables take exactly one `--config <file.yaml>` argument; there are no behavior-changing environment variables. A config file is a set of top-level sections (`compute`, `gpt2`, `data`, `methods`, `training`, `eval`, `leakage`, `scaling`, `tokenize`, `probes`), and each is parsed by its own loader, which rejects unknown keys and invalid values. `training.mixer` and `eval.mixer` name a registered mixer (`softmax`, `spectre`, `sliding_window`, `caracal`, `layered`, `hedgehog`). Each method's own settings live under `methods.<name>` and only that method reads them:
 
 ```yaml
 methods:
@@ -204,14 +235,15 @@ Shared bench code, namespace `mixbench`, headers in `include/mixbench/`:
 - `src/data/`: the token-block loader, and the T6.2 corpus pipeline (library `mixbench_corpus`): the WikiText-2 Parquet reader, GPT-2's byte alphabet, vocabulary and merges files, pre-tokenizer and BPE tokenizer, block cutting and writing, SHA-256 digests, and the step that sequences them.
 - `src/model/`: dropout, GPT-2 import and forward, the generic transplant, the mixer registry, and model assembly.
 - `src/train/`: AdamW, the schedule, clipping, checkpoints and the trainer.
-- `src/eval/`: perplexity.
+- `src/eval/`: perplexity, the leakage probe and the closeness probes (induction, MQAR, per-position loss, suite runner).
 - `src/reporting/`: progress, elapsed and ETA lines, written under one lock.
 - `src/cli/`: the `--config` parser.
-- `apps/`: `mixbench_train`, `mixbench_eval`, `mixbench_leakage`, `mixbench_scaling` and `mixbench_tokenize`.
+- `apps/`: `mixbench_train`, `mixbench_eval`, `mixbench_leakage`, `mixbench_scaling`, `mixbench_tokenize` and `mixbench_probes`.
 - `tests/`: unit, component, acceptance, fixtures and support.
 
 Methods, one folder each:
-- `methods/softmax_attention/`: the GPT-2 baseline mixer.
+- `methods/softmax_attention/`: the GPT-2 baseline mixer, with the E0.2 re-initialization option.
+- `methods/sliding_window_attention/`: the E0.3 fixed-window baseline (block-banded tiles).
 - `methods/caracal/`: the Multi-Head Fourier mixer (`src/layer/`, `src/mixing/`, `src/config/`, `src/mixer/`), with its double-precision oracle and tests. `src/model/layered_mixer.cpp` is the per-block composite.
 - `methods/spectre/`: chunk layout, causal query pools and convolution (`src/mixing/`), modReLU, the v1 gate and R11 initialization (`src/gate/`), the layer (`src/layer/`), ring-buffer decode (`src/decode/`), the layer config (`src/config/`), and the `TokenMixer` adapter (`src/mixer/`). It has its own tests, oracles, fixtures and a diagnostics probe. Generated artifacts (`build/`, `checkpoints/`, `data/wikitext2-gpt2-tokens.safetensors`) are git-ignored.
 - `methods/hedgehog_linear_attention/`: Hedgehog linear attention plus a sliding softmax window (LoLCATs Eq. 6, mixer name `hedgehog`); see the next section.

@@ -1,0 +1,38 @@
+# E0.4 (#25): the induction probe's built-in negative control. Pretrained GPT-2 with a 64-token window and no
+# fine-tuning cannot see a 256-token-old copy, so its second-copy top-1 must fall below 0.5 at L=256 while still
+# passing at L=16. If it does not, the probe cannot tell a model that copies from one that cannot, and the app exits 3.
+compute:
+  device: gpu
+  matmul_precision: float32
+methods:
+  sliding_window:
+    window_size: 64
+gpt2:
+  head_count: 12
+  weights_path: weights/gpt2-small.safetensors
+data:
+  tokens_path: data/wikitext2-gpt2-tokens.safetensors
+probes:
+  mixer: sliding_window
+  checkpoint_path: ""
+  output_directory: runs/probes/window-64-zeroshot
+  seed: 20261203
+  induction:
+    sequence_count: 64
+    repeat_lengths: [16, 64, 256, 511]
+    micro_batch: 4
+    negative_control: {passing_repeat_length: 16, failing_repeat_length: 256, top1_threshold: 0.5}
+  mqar:
+    pair_counts: [4, 8, 16, 32, 64, 128, 256]
+    max_queries: 64
+    sequence_count: 32
+    micro_batch: 4
+    informative_pair_count: 16
+    informative_accuracy_floor: 0.5
+  position_loss:
+    split: test
+    block_count: 277
+    micro_batch: 1
+    bucket_edges: [64, 256, 1024]
+    references:
+      - {label: pretrained, checkpoint_path: ""}

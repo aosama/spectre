@@ -1,0 +1,18 @@
+# E0.3 (#25): test perplexity of the fine-tuned window-128 checkpoint written by train-window-128.yaml.
+# GPU, because 277 test blocks at 12 layers are slow on the CPU; paths are relative to the repo root.
+compute:
+  device: gpu
+  matmul_precision: float32
+methods:
+  sliding_window:
+    window_size: 128
+gpt2:
+  head_count: 12
+  weights_path: weights/gpt2-small.safetensors
+data:
+  tokens_path: data/wikitext2-gpt2-tokens.safetensors
+eval:
+  mixer: sliding_window
+  split: test
+  micro_batch: 8
+  checkpoint_path: checkpoints/window-128.best.safetensors

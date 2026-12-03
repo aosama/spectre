@@ -151,7 +151,7 @@ TEST(ExperimentConfig, should_load_the_scaling_benchmark_config) {
       mixbench::load_experiment_config(config_directory / "bench-scaling.yaml");
   const mixbench::ScalingBenchmarkConfig scaling = mixbench::require_scaling(benchmark);
   ASSERT_EQ(scaling.sequence_lengths.size(), 7u);
-  ASSERT_EQ(scaling.cases.size(), 3u);
+  ASSERT_EQ(scaling.cases.size(), 6u);
   EXPECT_EQ(scaling.d_model, 768);
   EXPECT_EQ(scaling.head_count, 12);
   EXPECT_EQ(scaling.output_directory, "runs/scaling");
@@ -173,6 +173,17 @@ TEST(ExperimentConfig, should_load_the_scaling_benchmark_config) {
   EXPECT_EQ(attention.mixer_name, "softmax");
   EXPECT_EQ(attention.max_sequence_length, 0);  // 0 means no cap; MLX's fused SDPA is memory-linear
   EXPECT_FALSE(attention.maximum_time_slope.has_value());  // attention's slope is reported, not judged
+
+  // #25 E0.3: the three sliding-window cases follow, each held to the fixed-window time ceiling.
+  for (std::size_t case_index = 3; case_index < 6; ++case_index) {
+    const mixbench::ScalingCaseConfig& window_case = scaling.cases[case_index];
+    EXPECT_EQ(window_case.mixer_name, "sliding_window");
+    EXPECT_NE(window_case.settings_template.find("window_size"), std::string::npos);
+    ASSERT_TRUE(window_case.maximum_time_slope.has_value());
+    EXPECT_DOUBLE_EQ(*window_case.maximum_time_slope, 1.15);
+  }
+  EXPECT_NE(scaling.cases[3].settings_template.find("window_size: 64"), std::string::npos);
+  EXPECT_NE(scaling.cases[5].settings_template.find("window_size: 256"), std::string::npos);
 }
 
 namespace {

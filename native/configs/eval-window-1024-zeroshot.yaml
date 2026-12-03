@@ -1,0 +1,21 @@
+# E0.3 (#25): zero-shot test perplexity of pretrained GPT-2 with a sliding window of 1024 tokens and no
+# fine-tuning. On 1024-token blocks every query already sees its whole prefix, so this is plain causal
+# attention and must equal the softmax baseline of eval-gpt2-baseline.yaml exactly. Same device and batch
+# size as that config so the two numbers are directly comparable: both give 30.3257 on the CPU in float32.
+# (The 30.3261 in docs/realmodel-report.md is not what the CPU gives today; the GPU pair is
+# eval-window-1024-zeroshot-gpu.yaml and eval-gpt2-baseline-gpu.yaml.)
+compute:
+  device: cpu
+methods:
+  sliding_window:
+    window_size: 1024
+gpt2:
+  head_count: 12
+  weights_path: weights/gpt2-small.safetensors
+data:
+  tokens_path: data/wikitext2-gpt2-tokens.safetensors
+eval:
+  mixer: sliding_window
+  split: test
+  micro_batch: 1
+  checkpoint_path: ""
