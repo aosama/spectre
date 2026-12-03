@@ -1,6 +1,27 @@
-# SPECTRE Reproduction & Incremental Research
+# Unsquare
 
-An independent reproduction of **SPECTRE** — "An FFT-Based Efficient Drop-In Replacement to Self-Attention for Long Contexts" ([arXiv:2502.18394](https://arxiv.org/abs/2502.18394)) — carried one step beyond the paper: the mechanism is transplanted into a real pretrained language model (GPT-2 small) to measure what it actually costs on real text. On top of the reproduction we run our own incremental research: fixing the paper's causal-mixing flaw, adding a strictly-causal gate, and iterating toward honest attention-parity at O(n log n).
+**Unsquare** is research toward taking the square out of attention: converting a pretrained softmax-attention language model into one whose every layer costs O(n log n), or anything else without the n² penalty, while keeping as much of the original model's quality as possible. The end state is a converter: give it a model's weights, get back the same model, unsquared.
+
+The roadmap and its acceptance bar are in [Issue #15](https://github.com/aosama/spectre/issues/15). In short, a method counts when:
+- every layer is sub-quadratic;
+- it passes the causality probe;
+- its perplexity is within 1.10× of a softmax model fine-tuned the same way.
+
+The candidates are, in order:
+1. **Fair controls** (#25), the baseline every method is measured against.
+2. **A distillation protocol** (#26), the converter's training recipe.
+3. **Hedgehog + sliding window** (#27).
+4. **Gated DeltaNet** (#28).
+5. **Log-linear Gated DeltaNet** (#29).
+6. **Caracal** (#4).
+
+### Where it started: SPECTRE
+
+The project began as an independent reproduction of **SPECTRE**, "An FFT-Based Efficient Drop-In Replacement to Self-Attention for Long Contexts" ([arXiv:2502.18394](https://arxiv.org/abs/2502.18394)), carried one step beyond the paper. We transplanted the mechanism into a real pretrained language model (GPT-2 small) to measure what it actually costs on real text. Two findings came out of that:
+- **The paper's mixing reads the future** (#2).
+- **Every honest causal variant we built trails attention by about 1.5× in perplexity** (#3).
+
+SPECTRE stays on the bench as the first method measured, and its history is kept in `docs/`.
 
 **All research code is C++20 on Apple's [MLX](https://github.com/ml-explore/mlx), under [`native/`](native/README.md).** It is a bench for comparing attention replacements (a GPT-2 small harness, trainer, perplexity evaluation, causality probe and scaling benchmark), with SPECTRE as the first method and softmax attention as the baseline. The PyTorch reference that produced the first results was ported (GPT-2 harness, trainer, probe, and the R5, R10 and R11 layers), matched against its fixtures, and then retired in Issue #5 T6.1; its numbers stay recorded in `docs/` and in the committed parity fixtures under `native/`.
 
