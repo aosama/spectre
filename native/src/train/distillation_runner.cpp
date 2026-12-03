@@ -8,6 +8,7 @@
 #include <stdexcept>
 #include <utility>
 
+#include "mixbench/distillation_calibration.hpp"
 #include "mixbench/distillation_checkpoint.hpp"
 #include "mixbench/distillation_log.hpp"
 #include "mixbench/distillation_models.hpp"
@@ -73,6 +74,22 @@ void restore_run(DistillationRun& run, std::ostream& output) {
                                   " at global step " + std::to_string(run.completed_steps));
 }
 
+// A fresh transplant only: a resumed run restores its trained tensors right after,
+// and a student checkpoint is already past its start. The calibration batch is the
+// first micro-batch of step 1, so the fit reads training text the run reads anyway.
+void calibrate_fresh_student(DistillationRun& run, std::ostream& output) {
+  if (run.config.resume || !run.config.student.checkpoint_path.empty()) {
+    return;
+  }
+  const BatchSelection selection{run.config.micro_batch, run.config.accumulation_steps, run.config.seed};
+  const mx::array calibration_tokens =
+      micro_batches_for_step(run.blocks.train, 0, run.epoch_step_count, selection, run.device).front();
+  if (calibrate_student_against_teacher(run.models, calibration_tokens, run.device)) {
+    write_progress_line(output, "calibrated the student's mixers against the teacher on " +
+                                    std::to_string(calibration_tokens.shape(0)) + " training blocks");
+  }
+}
+
 DistillationRun prepare_run(const ExperimentConfig& experiment, std::ostream& output) {
   const DistillationConfig& config = require_distillation(experiment);
   const mx::Device device = device_of(experiment);
@@ -97,6 +114,7 @@ DistillationRun prepare_run(const ExperimentConfig& experiment, std::ostream& ou
                       std::numeric_limits<double>::quiet_NaN(),
                       DistillationReport{}};
   run.report.total_steps = run.plan.total_steps;
+  calibrate_fresh_student(run, output);
   if (config.resume) {
     restore_run(run, output);
     run.report.completed_steps = run.completed_steps;

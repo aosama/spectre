@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "mixbench/caracal/caracal_layer.hpp"
+#include "mixbench/distillation_losses.hpp"
 #include "mixbench/gpt2_model.hpp"
 #include "mixbench/transplant.hpp"
 #include "mlx_test_support.hpp"
@@ -27,6 +28,12 @@ caracal::CaracalMixer tiny_mixer(const support::TinyGpt2Shape& shape) {
   layer_config.d_model = shape.d_model;
   layer_config.head_count = shape.head_count;
   return caracal::CaracalMixer(layer_config);
+}
+
+// (2, 6, d_model) standard normals: a teacher-forced mixer input or a teacher output.
+mx::array random_mixer_input(const support::TinyGpt2Shape& shape, unsigned seed, const mx::Device& device) {
+  return support::to_device_array(support::random_float_values(2 * 6 * shape.d_model, seed), {2, 6, shape.d_model},
+                                  device);
 }
 
 std::vector<float> slice_floats(const mx::array& source, const mx::Shape& start, const mx::Shape& stop) {
@@ -173,4 +180,57 @@ TEST_P(CaracalMixerTest, should_take_d_model_and_head_count_from_the_weights_whe
       support::to_device_array(support::random_float_values(4 * shape.d_model, 10), {1, 4, shape.d_model}, GetParam());
   EXPECT_EQ(support::to_host_floats(derived_mixer.mix(derived.parameters, 0, derived.architecture, hidden_states, {}, GetParam())),
             support::to_host_floats(explicit_mixer.mix(stated.parameters, 0, stated.architecture, hidden_states, {}, GetParam())));
+}
+
+TEST_P(CaracalMixerTest, should_neither_want_nor_apply_a_teacher_calibration_by_default) {
+  const support::TinyGpt2Shape shape;
+  const caracal::CaracalMixer mixer = tiny_mixer(shape);
+  EXPECT_FALSE(mixer.wants_teacher_calibration());
+  mixbench::ImportedGpt2 transplanted = mixbench::transplant_mixers(
+      support::make_tiny_hugging_face_weights(shape, 12, GetParam()), shape.head_count, mixer, GetParam());
+  const mixbench::NamedParameters before = transplanted.parameters;
+  const mx::array mixer_input = random_mixer_input(shape, 13, GetParam());
+  mixer.calibrate_block(transplanted.parameters, 0, transplanted.architecture, mixer_input,
+                        random_mixer_input(shape, 14, GetParam()), GetParam());
+  for (const char* output_name : {"blocks.0.mixer.output_weight", "blocks.0.mixer.output_bias"}) {
+    EXPECT_EQ(support::to_host_floats(transplanted.parameters.at(output_name)),
+              support::to_host_floats(before.at(output_name)));
+  }
+}
+
+TEST_P(CaracalMixerTest, should_refit_only_the_output_tensors_to_the_teacher_when_least_squares_is_set) {
+  const support::TinyGpt2Shape shape;
+  const caracal::CaracalMixer mixer(caracal::parse_caracal_method_section("output_calibration: least_squares\n"));
+  EXPECT_TRUE(mixer.wants_teacher_calibration());
+  mixbench::ImportedGpt2 transplanted = mixbench::transplant_mixers(
+      support::make_tiny_hugging_face_weights(shape, 15, GetParam()), shape.head_count, mixer, GetParam());
+  const mixbench::NamedParameters before = transplanted.parameters;
+  const mx::array mixer_input = random_mixer_input(shape, 16, GetParam());
+  const mx::array teacher_output = random_mixer_input(shape, 17, GetParam());
+  mixer.calibrate_block(transplanted.parameters, 0, transplanted.architecture, mixer_input, teacher_output, GetParam());
+  EXPECT_NE(support::to_host_floats(transplanted.parameters.at("blocks.0.mixer.output_bias")),
+            support::to_host_floats(before.at("blocks.0.mixer.output_bias")));
+  for (const char* unchanged_name :
+       {"blocks.0.mixer.value_weight", "blocks.0.mixer.gate_input_weight", "blocks.0.mixer.inner_norm_weight"}) {
+    EXPECT_EQ(support::to_host_floats(transplanted.parameters.at(unchanged_name)),
+              support::to_host_floats(before.at(unchanged_name)))
+        << unchanged_name;
+  }
+  mx::array calibrated_error = mixbench::relative_mse_after_first_position(
+      mixer.mix(transplanted.parameters, 0, transplanted.architecture, mixer_input, {}, GetParam()), teacher_output);
+  mx::eval(calibrated_error);
+  EXPECT_LE(calibrated_error.item<float>(), 1.0f);
+}
+
+TEST_P(CaracalMixerTest, should_refuse_to_calibrate_a_block_whose_output_weight_is_missing) {
+  const support::TinyGpt2Shape shape;
+  const caracal::CaracalMixer mixer(caracal::parse_caracal_method_section("output_calibration: least_squares\n"));
+  const mixbench::ImportedGpt2 transplanted = mixbench::transplant_mixers(
+      support::make_tiny_hugging_face_weights(shape, 18, GetParam()), shape.head_count, mixer, GetParam());
+  mixbench::NamedParameters without_output = transplanted.parameters;
+  without_output.erase("blocks.0.mixer.output_weight");
+  const mx::array mixer_input = random_mixer_input(shape, 19, GetParam());
+  EXPECT_THROW(
+      mixer.calibrate_block(without_output, 0, transplanted.architecture, mixer_input, mixer_input, GetParam()),
+      std::invalid_argument);
 }

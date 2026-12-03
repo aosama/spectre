@@ -19,6 +19,18 @@ constexpr int kPreConvolutionTapCount = 3;
 //   direct:  the masked O(L^2) Toeplitz product; bit-for-bit causal. A reference.
 enum class CaracalConvolution { blocked, fft, direct };
 
+// How a freshly transplanted layer's output projection is set before distillation.
+//   none:          GPT-2's c_proj as copied by the transplant. The default, so
+//                  existing recipes and checkpoints keep their meaning.
+//   least_squares: one scale for output_weight and a new output_bias, fitted by
+//                  least squares to the teacher's attention output on a calibration
+//                  batch (caracal_output_calibration.hpp). Only mixbench_distill
+//                  runs it, because only distillation has a teacher to fit to.
+// Why: on GPT-2 small the transplanted layer's output is 23-95x the teacher's
+// RMS (step-0 relMSE 550-9800) and nearly uncorrelated with it, so no kernel or
+// scale fix alone brings relMSE under 1 (docs/deviations.md, Issue #4 initial scale).
+enum class CaracalOutputCalibration { none, least_squares };
+
 // One Multi-Head Fourier layer. The heads only shape the gate stream (W_G2 is
 // block-diagonal per head); the mixing itself is per channel.
 struct CaracalLayerConfig {
@@ -28,6 +40,7 @@ struct CaracalLayerConfig {
   // starts close to zero output and does not shock the frozen backbone.
   float gate_init_stddev = 0.02f;
   CaracalConvolution convolution = CaracalConvolution::blocked;
+  CaracalOutputCalibration output_calibration = CaracalOutputCalibration::none;
 
   int head_width() const { return d_model / head_count; }
 };
@@ -39,8 +52,8 @@ void validate_caracal_layer_config(const CaracalLayerConfig& layer_config);
 void validate_caracal_section_settings(const CaracalLayerConfig& section_settings);
 
 // Parses the text of `methods.caracal`. Every key is optional: gate_init_stddev,
-// convolution (blocked | fft | direct), and d_model and head_count, which the
-// GPT-2 weights already fix; an absent size is left 0 for
+// convolution (blocked | fft | direct), output_calibration (none | least_squares),
+// and d_model and head_count, which the GPT-2 weights already fix; an absent size is left 0 for
 // resolve_caracal_layer_config to fill. Unknown keys, wrong value types,
 // non-positive sizes and rule violations throw std::invalid_argument.
 CaracalLayerConfig parse_caracal_method_section(const std::string& section_yaml);

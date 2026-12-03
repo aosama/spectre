@@ -40,6 +40,13 @@ class LayeredMixer : public TokenMixer {
   // True only when every layer's mixer claims causality.
   bool claims_causality() const override;
 
+  // True when any layer's mixer wants it; calibrate_block routes to the mixer
+  // chosen for layer_index and throws as mix does for an index out of range.
+  bool wants_teacher_calibration() const override;
+  void calibrate_block(NamedParameters& parameters, int layer_index, const Gpt2Architecture& architecture,
+                       const mlx::core::array& teacher_mixer_input, const mlx::core::array& teacher_mixer_output,
+                       mlx::core::StreamOrDevice stream) const override;
+
   int layer_count() const;
   const TokenMixer& mixer_for_layer(int layer_index) const;
 

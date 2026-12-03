@@ -43,6 +43,20 @@ class TokenMixer {
   // True when output at position t depends only on inputs at positions <= t.
   // The leakage probe tests the claim; it does not trust it.
   virtual bool claims_causality() const = 0;
+
+  // Optional one-shot start from data, after transplant_block and before
+  // training, for a mixer whose transplanted tensors alone start it far from the
+  // teacher (Caracal's output_calibration, Issue #4). Only distillation calls it,
+  // because only distillation has a teacher. True when calibrate_block would
+  // change anything, so the caller can skip the teacher pass otherwise.
+  virtual bool wants_teacher_calibration() const { return false; }
+
+  // Adjusts block layer_index's tensors from the teacher's mixer input
+  // (B, n, d_model) and the teacher's mixer output there. The default keeps them.
+  virtual void calibrate_block(NamedParameters& /*parameters*/, int /*layer_index*/,
+                               const Gpt2Architecture& /*architecture*/, const mlx::core::array& /*teacher_mixer_input*/,
+                               const mlx::core::array& /*teacher_mixer_output*/,
+                               mlx::core::StreamOrDevice /*stream*/) const {}
 };
 
 }  // namespace mixbench

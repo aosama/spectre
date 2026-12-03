@@ -5,6 +5,11 @@
 # validation perplexity and KL with E1 and E2's early runs and with the zero-shot windows; stop E4
 # if it does not clearly beat them (#4 design, "Early stop test").
 #
+# output_calibration: least_squares (added after the first run on 2026-12-03, which started
+# at relMSE 195-2840 per MHF layer and stayed at 5.6-40 after 153 steps): before step 1 each
+# MHF block's output_weight scale and output_bias are fitted to the teacher on the first
+# micro-batch, so every block starts at relMSE <= 1 (docs/deviations.md, "Issue #4 initial scale").
+#
 # Run:  native/build/dev-local/mixbench_distill --config native/configs/distill-caracal-hybrid-stage-a-early.yaml
 compute:
   device: gpu
@@ -17,6 +22,7 @@ data:
 methods:
   caracal:
     convolution: blocked
+    output_calibration: least_squares
   sliding_window:
     window_size: 256
   layered:
@@ -29,7 +35,7 @@ distillation:
   seed: 42
   resume: false
   checkpoint_directory: checkpoints
-  run_name: e4-caracal-hybrid-stage-a-early
+  run_name: e4-caracal-hybrid-stage-a-early-calibrated
   save_every_steps: 25
   wall_clock_budget_seconds: 3600
   validation_block_count: 0

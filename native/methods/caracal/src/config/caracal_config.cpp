@@ -12,7 +12,8 @@ namespace mixbench::caracal {
 
 namespace {
 
-constexpr std::array<std::string_view, 4> kKnownKeys = {"d_model", "head_count", "gate_init_stddev", "convolution"};
+constexpr std::array<std::string_view, 5> kKnownKeys = {"d_model", "head_count", "gate_init_stddev", "convolution",
+                                                       "output_calibration"};
 
 YAML::Node parse_section_mapping(const std::string& section_yaml) {
   YAML::Node section;
@@ -103,6 +104,23 @@ CaracalConvolution read_convolution(const YAML::Node& section, CaracalConvolutio
                               "'");
 }
 
+CaracalOutputCalibration read_output_calibration(const YAML::Node& section,
+                                                 CaracalOutputCalibration default_calibration) {
+  const YAML::Node key_node = section["output_calibration"];
+  if (!key_node) {
+    return default_calibration;
+  }
+  const std::string calibration_name = key_node.IsScalar() ? key_node.Scalar() : "";
+  if (calibration_name == "none") {
+    return CaracalOutputCalibration::none;
+  }
+  if (calibration_name == "least_squares") {
+    return CaracalOutputCalibration::least_squares;
+  }
+  throw std::invalid_argument("key 'output_calibration' in methods.caracal must be none or least_squares, got '" +
+                              calibration_name + "'");
+}
+
 }  // namespace
 
 void validate_caracal_layer_config(const CaracalLayerConfig& layer_config) {
@@ -141,6 +159,7 @@ CaracalLayerConfig parse_caracal_method_section(const std::string& section_yaml)
   layer_config.head_count = read_optional_size(section, "head_count");
   layer_config.gate_init_stddev = read_optional_float(section, "gate_init_stddev", layer_config.gate_init_stddev);
   layer_config.convolution = read_convolution(section, layer_config.convolution);
+  layer_config.output_calibration = read_output_calibration(section, layer_config.output_calibration);
   validate_caracal_section_settings(layer_config);
   return layer_config;
 }

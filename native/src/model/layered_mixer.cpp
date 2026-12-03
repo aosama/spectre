@@ -69,6 +69,23 @@ bool LayeredMixer::claims_causality() const {
   return true;
 }
 
+bool LayeredMixer::wants_teacher_calibration() const {
+  for (const std::shared_ptr<const TokenMixer>& mixer : mixer_for_each_layer_) {
+    if (mixer->wants_teacher_calibration()) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void LayeredMixer::calibrate_block(NamedParameters& parameters, int layer_index, const Gpt2Architecture& architecture,
+                                   const mx::array& teacher_mixer_input, const mx::array& teacher_mixer_output,
+                                   mx::StreamOrDevice stream) const {
+  require_layer_in_range(mixer_for_each_layer_, layer_index, architecture);
+  mixer_for_each_layer_[layer_index]->calibrate_block(parameters, layer_index, architecture, teacher_mixer_input,
+                                                      teacher_mixer_output, stream);
+}
+
 int LayeredMixer::layer_count() const { return static_cast<int>(mixer_for_each_layer_.size()); }
 
 const TokenMixer& LayeredMixer::mixer_for_layer(int layer_index) const {

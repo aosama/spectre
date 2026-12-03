@@ -329,6 +329,7 @@ target_sources(mixbench_core PRIVATE
   src/train/distillation_validation.cpp
   src/train/distillation_checkpoint.cpp
   src/train/distillation_log.cpp
+  src/train/distillation_calibration.cpp
   src/train/distillation_runner.cpp)
 
 # --config distill-*.yaml runs the staged distillation protocol.
@@ -345,7 +346,8 @@ target_sources(mixbench_unit_tests PRIVATE
   tests/unit/test_distillation_stage_plan.cpp
   tests/unit/test_distillation_losses.cpp
   tests/unit/test_distillation_optimizer_groups.cpp
-  tests/unit/test_distillation_models.cpp)
+  tests/unit/test_distillation_models.cpp
+  tests/unit/test_distillation_calibration.cpp)
 target_sources(mixbench_component_tests PRIVATE
   tests/component/test_distillation.cpp)
 # Skips, naming the missing file, without the data/wikitext-103-raw-v1 symlinks.
