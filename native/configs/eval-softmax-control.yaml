@@ -1,0 +1,17 @@
+# E0.1 (#25): test perplexity of the fine-tuned softmax control (frozen backbone, attention
+# trained with the R5 recipe). This number, not the zero-shot 30.33, is the divisor for the #15 bar.
+#
+# Run:  native/build/dev-local/mixbench_eval --config native/configs/eval-softmax-control.yaml
+compute:
+  device: gpu
+  matmul_precision: float32
+gpt2:
+  head_count: 12
+  weights_path: weights/gpt2-small.safetensors
+data:
+  tokens_path: data/wikitext2-gpt2-tokens.safetensors
+eval:
+  mixer: softmax
+  split: test
+  micro_batch: 1
+  checkpoint_path: checkpoints/softmax-control-frozen.best.safetensors
