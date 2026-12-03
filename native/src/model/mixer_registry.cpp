@@ -3,7 +3,7 @@
 #include <stdexcept>
 
 #include "mixbench/caracal/caracal_mixer.hpp"
-#include "mixbench/layered_mixer.hpp"
+#include "mixbench/layered_mixer_factory.hpp"
 #include "mixbench/hedgehog_linear_attention/hedgehog_mixer.hpp"
 #include "mixbench/sliding_window_attention/sliding_window_attention.hpp"
 #include "mixbench/softmax_attention/softmax_attention.hpp"
