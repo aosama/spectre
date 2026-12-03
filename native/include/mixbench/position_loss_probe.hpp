@@ -26,14 +26,12 @@ struct ProbeReferenceModel {
   NamedParameters parameters;
 };
 
-// KL(reference || subject) of the softmax distributions over the last axis, in nats: (batch, tokens).
-// TODO(#26): this is a private copy kept here so the probe app is complete before the shared
-// logit_divergence module lands. Replace the call in measure_position_loss with that module's function,
-// then delete this one and its test.
-mlx::core::array probe_logit_kl_per_position(const mlx::core::array& reference_logits,
-                                             const mlx::core::array& subject_logits,
-                                             mlx::core::StreamOrDevice stream = {});
-
+// The KL is logit_divergence's teacher_student_kl_per_position with the reference as the teacher, so
+// the probe and distillation report the same quantity. It is not the same statistic as the
+// distillation validation KL: validation averages over every position of a block (the stage B loss
+// is over all positions, and validation tracks that loss), while this probe drops each block's last
+// position so that its rows line up with the NLL rows, which need a next token. The two means
+// differ by that one position's share.
 struct ReferenceDivergence {
   std::string label;
   std::vector<double> mean_kl_by_position;

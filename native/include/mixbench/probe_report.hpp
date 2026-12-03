@@ -1,5 +1,6 @@
 #pragma once
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -21,9 +22,13 @@ std::string mqar_csv(const std::vector<MqarResult>& results);
 // Markdown tables. A control verdict, when given, is printed under the induction table.
 std::string induction_markdown(const std::vector<InductionResult>& results, const InductionControlVerdict* control);
 
-// States plainly when the probe is not informative: the issue requires the report to say so, and to point
-// to the synthetic-model MQAR (Zoology) follow-up, rather than leave a low curve to be misread.
-std::string mqar_markdown(const std::vector<MqarResult>& results, const MqarProbeConfig& config, bool is_informative);
+// The informative gate (#25) is a property of the probe, judged on pretrained GPT-2: `teacher_gate_passed`
+// is set only when the subject is that teacher. Then the report states plainly whether the probe is
+// informative and, if not, points to the synthetic-model MQAR (Zoology) follow-up. For any other
+// subject it is empty and the report gives the accuracies alone: a converted model scoring low is a
+// finding about that model, not evidence that the probe is uninformative.
+std::string mqar_markdown(const std::vector<MqarResult>& results, const MqarProbeConfig& config,
+                          std::optional<bool> teacher_gate_passed);
 
 std::string position_loss_markdown(const PositionLossReport& report, const std::vector<int>& bucket_edges);
 

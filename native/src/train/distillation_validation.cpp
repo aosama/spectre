@@ -83,6 +83,10 @@ DistillationValidation validate_student(const DistillationModel& teacher, const 
   validation.mean_negative_log_likelihood =
       sums.negative_log_likelihood / static_cast<double>(validation.predicted_token_count);
   validation.perplexity = std::exp(validation.mean_negative_log_likelihood);
+  // Every position of the block, the last included: validation tracks the stage B
+  // loss, which is KL over all positions (#26). The position-loss probe drops the
+  // last position so its KL rows line up with its NLL rows; the two means are
+  // deliberately different statistics (see position_loss_probe.hpp).
   validation.mean_teacher_student_kl =
       sums.teacher_student_kl / (static_cast<double>(block_count) * static_cast<double>(block_length));
   return validation;

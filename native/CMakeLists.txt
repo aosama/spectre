@@ -142,6 +142,7 @@ add_library(mixbench_core STATIC
   src/eval/position_loss_probe.cpp
   src/eval/probe_suite.cpp
   src/reporting/probe_report.cpp
+  src/reporting/report_file.cpp
   src/config/probe_config.cpp
   src/cli/command_line.cpp
   ${MIXBENCH_METHOD_SOURCES}
@@ -221,6 +222,8 @@ mixbench_add_test_suite(mixbench_unit_tests unit
   tests/unit/test_mqar_probe.cpp
   tests/unit/test_position_loss_probe.cpp
   tests/unit/test_probe_report.cpp
+  tests/unit/test_report_file.cpp
+  tests/unit/test_probe_suite.cpp
   ${MIXBENCH_UNIT_TEST_SOURCES})
 # The reader tests write small Parquet files of their own, so the suite needs
 # Arrow and Parquet directly, not only through mixbench_corpus.

@@ -48,13 +48,32 @@ TEST(ProbeReport, should_state_whether_the_negative_control_held) {
             std::string::npos);
 }
 
-TEST(ProbeReport, should_say_plainly_when_mqar_is_not_informative_and_point_to_the_follow_up) {
-  const std::vector<mixbench::MqarResult> results = {{16, 16, 32, 0.2}};
-  const std::string uninformative = mixbench::mqar_markdown(results, mqar_config(), false);
+TEST(ProbeReport, should_say_plainly_when_mqar_is_not_informative_on_the_teacher_and_point_to_the_follow_up) {
+  const std::vector<mixbench::MqarResult> mqar_rows = {{16, 16, 32, 0.2}};
+  const std::string uninformative = mixbench::mqar_markdown(mqar_rows, mqar_config(), false);
   EXPECT_NE(uninformative.find("NOT"), std::string::npos);
   EXPECT_NE(uninformative.find("Zoology"), std::string::npos);
-  const std::string informative = mixbench::mqar_markdown(results, mqar_config(), true);
+  const std::string informative = mixbench::mqar_markdown(mqar_rows, mqar_config(), true);
   EXPECT_EQ(informative.find("Zoology"), std::string::npos);
+  EXPECT_NE(informative.find("Gate (pretrained GPT-2)"), std::string::npos);
+}
+
+// A converted model scoring 0.2 at 16 pairs is a finding about that model; the
+// report must not call the probe uninformative because of it.
+TEST(ProbeReport, should_report_accuracy_without_the_gate_verdict_for_a_subject_other_than_the_teacher) {
+  const std::vector<mixbench::MqarResult> mqar_rows = {{16, 16, 32, 0.2}};
+  const std::string converted = mixbench::mqar_markdown(mqar_rows, mqar_config(), std::nullopt);
+  EXPECT_NE(converted.find("| 16 | 16 | 32 | 0.2000 |"), std::string::npos) << converted;
+  EXPECT_EQ(converted.find("not informative"), std::string::npos) << converted;
+  EXPECT_EQ(converted.find("NOT"), std::string::npos);
+  EXPECT_EQ(converted.find("Zoology"), std::string::npos);
+  EXPECT_NE(converted.find("Gate not applied"), std::string::npos);
+}
+
+TEST(ProbeReport, should_write_only_the_table_header_and_gate_note_for_no_mqar_rows) {
+  const std::string empty_report = mixbench::mqar_markdown({}, mqar_config(), std::nullopt);
+  EXPECT_NE(empty_report.find("| pairs | queries | sequences | accuracy |"), std::string::npos);
+  EXPECT_EQ(empty_report.find("| 16 |"), std::string::npos);
 }
 
 TEST(ProbeReport, should_bucket_the_position_loss_table_with_a_column_per_reference) {

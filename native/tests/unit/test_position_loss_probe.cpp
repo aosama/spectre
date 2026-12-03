@@ -8,7 +8,6 @@
 #include <stdexcept>
 #include <vector>
 
-#include "mixbench/logit_divergence.hpp"
 #include "mlx_test_support.hpp"
 #include "tiny_probe_model.hpp"
 
@@ -32,59 +31,6 @@ mx::array tiny_blocks(int block_count, const mx::Device& device) {
 }  // namespace
 
 MIXBENCH_INSTANTIATE_DEVICE_TESTS(PositionLossProbeTest);
-
-TEST_P(PositionLossProbeTest, should_report_zero_kl_between_identical_distributions) {
-  const mx::array logits = support::to_device_array(support::random_float_values(2 * 3 * 5, 4), {2, 3, 5}, GetParam());
-  for (const float kl : support::to_host_floats(mixbench::probe_logit_kl_per_position(logits, logits, GetParam()))) {
-    EXPECT_NEAR(kl, 0.0f, 1e-6f);
-  }
-}
-
-// Bit-for-bit, not within a tolerance: on float32 logits both functions run the
-// same MLX ops in the same order (logits - logsumexp, subtract, exp, multiply,
-// sum), and the shared one adds its gradient carrier as c - stop_gradient(c),
-// which is exactly 0 for every finite c. So swapping the probe onto the shared
-// module cannot move any probe number by even one ulp.
-TEST_P(PositionLossProbeTest, should_agree_bit_for_bit_with_the_shared_teacher_student_kl_on_random_logits) {
-  const mx::Shape logit_shape{2, 7, 50257};
-  const std::size_t logit_count = 2 * 7 * 50257;
-  for (const unsigned seed : {11u, 12u, 13u}) {
-    const mx::array reference = mx::multiply(
-        support::to_device_array(support::random_float_values(logit_count, seed), logit_shape, GetParam()),
-        mx::array(4.0f));
-    const mx::array subject = mx::multiply(
-        support::to_device_array(support::random_float_values(logit_count, seed + 100), logit_shape, GetParam()),
-        mx::array(4.0f));
-    EXPECT_EQ(support::to_host_floats(mixbench::probe_logit_kl_per_position(reference, subject, GetParam())),
-              support::to_host_floats(mixbench::teacher_student_kl_per_position(reference, subject, GetParam())))
-        << "seed " << seed;
-  }
-}
-
-TEST_P(PositionLossProbeTest, should_match_the_hand_computed_kl_of_two_binary_distributions) {
-  // Reference p = (0.5, 0.5); subject q = (0.25, 0.75): KL(p || q) = 0.5 ln 2 + 0.5 ln(2/3).
-  const mx::array reference = support::to_device_array({0.0f, 0.0f}, {1, 1, 2}, GetParam());
-  const mx::array subject = support::to_device_array({0.0f, std::log(3.0f)}, {1, 1, 2}, GetParam());
-  const double expected = 0.5 * std::log(2.0) + 0.5 * std::log(2.0 / 3.0);
-  EXPECT_NEAR(support::to_host_floats(mixbench::probe_logit_kl_per_position(reference, subject, GetParam()))[0],
-              expected, 1e-6);
-}
-
-TEST_P(PositionLossProbeTest, should_be_asymmetric_and_never_negative) {
-  const mx::array first = support::to_device_array(support::random_float_values(5, 1), {1, 1, 5}, GetParam());
-  const mx::array second = support::to_device_array(support::random_float_values(5, 2), {1, 1, 5}, GetParam());
-  const float forward = support::to_host_floats(mixbench::probe_logit_kl_per_position(first, second, GetParam()))[0];
-  const float backward = support::to_host_floats(mixbench::probe_logit_kl_per_position(second, first, GetParam()))[0];
-  EXPECT_GT(forward, 0.0f);
-  EXPECT_GT(backward, 0.0f);
-  EXPECT_NE(forward, backward);
-}
-
-TEST_P(PositionLossProbeTest, should_reject_logits_of_different_shapes) {
-  EXPECT_THROW(mixbench::probe_logit_kl_per_position(mx::zeros({1, 2, 5}, mx::float32, GetParam()),
-                                                     mx::zeros({1, 2, 4}, mx::float32, GetParam()), GetParam()),
-               std::invalid_argument);
-}
 
 TEST_P(PositionLossProbeTest, should_measure_a_loss_for_every_position_without_references) {
   const support::TinyProbeModel model = support::make_tiny_probe_model(3, GetParam());

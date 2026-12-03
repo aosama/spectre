@@ -5,6 +5,7 @@
 #include <sstream>
 #include <stdexcept>
 
+#include "mixbench/logit_divergence.hpp"
 #include "mixbench/progress_reporter.hpp"
 #include "mixbench/token_blocks.hpp"
 
@@ -46,24 +47,22 @@ void validate_position_loss_inputs(const mx::array& token_blocks, int block_coun
   }
 }
 
+// The shared KL accepts any (..., vocabulary) rank; the probe keeps its own (batch, tokens, vocabulary)
+// check because its per-position sums assume exactly one batch axis before the positions.
+mx::array reference_kl_by_position(const mx::array& reference_logits, const mx::array& subject_logits,
+                                   mx::StreamOrDevice stream) {
+  if (reference_logits.ndim() != 3 || subject_logits.ndim() != 3) {
+    throw std::invalid_argument("the position-loss KL needs (batch, tokens, vocabulary) logits");
+  }
+  return teacher_student_kl_per_position(predicting_logits(reference_logits, stream),
+                                         predicting_logits(subject_logits, stream), stream);
+}
+
 std::string bucket_label(int first_position, int stop_position) {
   return std::to_string(first_position) + "-" + std::to_string(stop_position - 1);
 }
 
 }  // namespace
-
-mx::array probe_logit_kl_per_position(const mx::array& reference_logits, const mx::array& subject_logits,
-                                      mx::StreamOrDevice stream) {
-  if (reference_logits.shape() != subject_logits.shape() || reference_logits.ndim() != 3) {
-    throw std::invalid_argument("KL needs two logit arrays of the same (batch, tokens, vocabulary) shape");
-  }
-  const mx::array reference_log_probabilities =
-      mx::subtract(reference_logits, mx::logsumexp(reference_logits, -1, true, stream), stream);
-  const mx::array subject_log_probabilities =
-      mx::subtract(subject_logits, mx::logsumexp(subject_logits, -1, true, stream), stream);
-  const mx::array log_ratio = mx::subtract(reference_log_probabilities, subject_log_probabilities, stream);
-  return mx::sum(mx::multiply(mx::exp(reference_log_probabilities, stream), log_ratio, stream), -1, false, stream);
-}
 
 PositionLossReport measure_position_loss(const Gpt2ModelSpec& subject_spec, const NamedParameters& subject_parameters,
                                          const std::vector<ProbeReferenceModel>& references,
@@ -88,9 +87,7 @@ PositionLossReport measure_position_loss(const Gpt2ModelSpec& subject_spec, cons
       const ProbeReferenceModel& reference = references[reference_index];
       const mx::array reference_logits =
           gpt2_logits(reference.spec, reference.parameters, token_ids, Gpt2ForwardOptions{}, stream);
-      add_batch_sums(kl_sums[reference_index],
-                     probe_logit_kl_per_position(predicting_logits(reference_logits, stream),
-                                                 predicting_logits(subject_logits, stream), stream),
+      add_batch_sums(kl_sums[reference_index], reference_kl_by_position(reference_logits, subject_logits, stream),
                      stream);
     }
     const int blocks_finished = first_block + batch_count;

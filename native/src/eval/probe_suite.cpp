@@ -2,7 +2,7 @@
 
 #include <algorithm>
 #include <filesystem>
-#include <fstream>
+#include <stdexcept>
 #include <memory>
 #include <vector>
 
@@ -14,6 +14,7 @@
 #include "mixbench/position_loss_probe.hpp"
 #include "mixbench/probe_report.hpp"
 #include "mixbench/progress_reporter.hpp"
+#include "mixbench/report_file.hpp"
 #include "mixbench/token_blocks.hpp"
 
 namespace mx = mlx::core;
@@ -56,34 +57,34 @@ std::vector<ProbeReferenceModel> load_references(const ExperimentConfig& experim
   return references;
 }
 
-void write_text_file(const std::filesystem::path& file_path, const std::string& text) {
-  std::ofstream(file_path) << text;
-}
-
 // Heartbeats stay on stdout; the Markdown is appended to `outcome` and printed once at the end.
 void run_induction_section(const ProbeSuiteConfig& suite, const LoadedProbeModel& subject,
                            const std::filesystem::path& output_directory, std::ostream& output,
                            mx::StreamOrDevice stream, ProbeSuiteOutcome& outcome) {
-  const std::vector<InductionResult> results =
+  const std::vector<InductionResult> induction_rows =
       run_induction_probe(subject.spec, subject.parameters, *suite.induction, suite.seed, output, stream);
-  write_text_file(output_directory / "induction.csv", induction_csv(results));
+  write_report_file(output_directory / "induction.csv", induction_csv(induction_rows));
   if (!suite.induction->control) {
-    outcome.markdown += induction_markdown(results, nullptr) + "\n";
+    outcome.markdown += induction_markdown(induction_rows, nullptr) + "\n";
     return;
   }
-  const InductionControlVerdict verdict = check_induction_control(results, *suite.induction->control);
+  const InductionControlVerdict verdict = check_induction_control(induction_rows, *suite.induction->control);
   outcome.induction_control_held = verdict.control_held;
-  outcome.markdown += induction_markdown(results, &verdict) + "\n";
+  outcome.markdown += induction_markdown(induction_rows, &verdict) + "\n";
 }
 
-void run_mqar_section(const ProbeSuiteConfig& suite, const LoadedProbeModel& subject,
-                      const std::filesystem::path& output_directory, std::ostream& output, mx::StreamOrDevice stream,
-                      ProbeSuiteOutcome& outcome) {
-  const std::vector<MqarResult> results =
+// The gate asks whether MQAR on GPT-2 can measure recall at all, so only the pretrained teacher's
+// accuracy answers it (#25); applied to a converted model, a low score would wrongly blame the probe.
+void run_mqar_section(const ExperimentConfig& experiment, const ProbeSuiteConfig& suite,
+                      const LoadedProbeModel& subject, const std::filesystem::path& output_directory,
+                      std::ostream& output, mx::StreamOrDevice stream, ProbeSuiteOutcome& outcome) {
+  const std::vector<MqarResult> mqar_rows =
       run_mqar_probe(subject.spec, subject.parameters, *suite.mqar, suite.seed, output, stream);
-  outcome.mqar_informative = mqar_is_informative(results, *suite.mqar);
-  write_text_file(output_directory / "mqar.csv", mqar_csv(results));
-  outcome.markdown += mqar_markdown(results, *suite.mqar, outcome.mqar_informative) + "\n";
+  if (probe_subject_is_pretrained_teacher(suite, experiment.method_sections)) {
+    outcome.mqar_informative = mqar_is_informative(mqar_rows, *suite.mqar);
+  }
+  write_report_file(output_directory / "mqar.csv", mqar_csv(mqar_rows));
+  outcome.markdown += mqar_markdown(mqar_rows, *suite.mqar, outcome.mqar_informative) + "\n";
 }
 
 void run_position_loss_section(const ExperimentConfig& experiment, const ProbeSuiteConfig& suite,
@@ -99,11 +100,15 @@ void run_position_loss_section(const ExperimentConfig& experiment, const ProbeSu
       measure_position_loss(subject.spec, subject.parameters, references, split_blocks,
                             std::min(position_loss.block_count, split_blocks.shape(0)), position_loss.micro_batch,
                             output, stream);
-  write_text_file(output_directory / "position_loss.csv", position_loss_csv(report));
+  write_report_file(output_directory / "position_loss.csv", position_loss_csv(report));
   outcome.markdown += position_loss_markdown(report, position_loss.bucket_edges) + "\n";
 }
 
 }  // namespace
+
+bool probe_subject_is_pretrained_teacher(const ProbeSuiteConfig& suite, const MethodSections& method_sections) {
+  return suite.mixer_name == "softmax" && suite.checkpoint_path.empty() && !method_sections.contains("softmax");
+}
 
 ProbeSuiteOutcome run_probe_suite(const ExperimentConfig& experiment, std::ostream& output) {
   apply_compute_config(experiment);
@@ -120,12 +125,12 @@ ProbeSuiteOutcome run_probe_suite(const ExperimentConfig& experiment, std::ostre
     run_induction_section(suite, subject, output_directory, output, device, outcome);
   }
   if (suite.mqar) {
-    run_mqar_section(suite, subject, output_directory, output, device, outcome);
+    run_mqar_section(experiment, suite, subject, output_directory, output, device, outcome);
   }
   if (suite.position_loss) {
     run_position_loss_section(experiment, suite, subject, output_directory, output, device, outcome);
   }
-  write_text_file(output_directory / "probes.md", outcome.markdown);
+  write_report_file(output_directory / "probes.md", outcome.markdown);
   write_progress_line(output, outcome.markdown);
   return outcome;
 }
