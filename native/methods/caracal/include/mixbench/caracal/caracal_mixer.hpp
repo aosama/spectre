@@ -13,8 +13,10 @@ namespace mixbench::caracal {
 // Caracal's Multi-Head Fourier layer (arXiv:2605.00292) as a TokenMixer.
 class CaracalMixer : public TokenMixer {
  public:
-  // Throws std::invalid_argument for an invalid layer config.
-  explicit CaracalMixer(CaracalLayerConfig layer_config);
+  // section_settings as parse_caracal_method_section returns them: a 0 d_model
+  // or head_count is taken from the GPT-2 weights at transplant and forward time.
+  // Throws std::invalid_argument for invalid settings.
+  explicit CaracalMixer(CaracalLayerConfig section_settings);
 
   std::string name() const override;
 
@@ -24,7 +26,8 @@ class CaracalMixer : public TokenMixer {
   // The pre-convolution, inner LayerNorm and gate stream start fresh (identity
   // tap, (1, 0), small normals). This is not function-preserving: a Toeplitz
   // kernel cannot express attention's 1/(t+1) average or content lookup.
-  // Throws std::invalid_argument when d_model or head_count differ from GPT-2's.
+  // Throws std::invalid_argument when a d_model or head_count the settings give
+  // differs from GPT-2's.
   void transplant_block(NamedParameters& parameters, int layer_index, const Gpt2Architecture& architecture,
                         mlx::core::StreamOrDevice stream) const override;
 
@@ -37,10 +40,10 @@ class CaracalMixer : public TokenMixer {
   bool supports_attention_dropout() const override;
   bool claims_causality() const override;
 
-  const CaracalLayerConfig& layer_config() const;
+  const CaracalLayerConfig& section_settings() const;
 
  private:
-  CaracalLayerConfig layer_config_;
+  CaracalLayerConfig section_settings_;
 };
 
 // Registry factory: parses `methods.caracal`. Throws std::invalid_argument when

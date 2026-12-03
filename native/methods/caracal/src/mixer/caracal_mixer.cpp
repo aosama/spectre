@@ -16,10 +16,8 @@ namespace {
 
 constexpr const char* kMixerName = "caracal";
 
-void require_matching_architecture(const CaracalLayerConfig& layer_config, const Gpt2Architecture& architecture) {
-  if (layer_config.d_model != architecture.d_model || layer_config.head_count != architecture.head_count) {
-    throw std::invalid_argument("methods.caracal d_model and head_count must match the GPT-2 weights");
-  }
+CaracalLayerConfig layer_config_for(const CaracalLayerConfig& section_settings, const Gpt2Architecture& architecture) {
+  return resolve_caracal_layer_config(section_settings, architecture.d_model, architecture.head_count);
 }
 
 void erase_softmax_tensors(NamedParameters& parameters, int layer_index) {
@@ -38,39 +36,41 @@ CaracalLayerParameters layer_from_softmax(const NamedParameters& parameters, int
       require_parameter(parameters, block_parameter_name(layer_index, "mixer.qkv_bias"), {3 * d_model});
   // The fresh layer supplies the identity pre-convolution, the inner norm and
   // the gate stream; the value and output tensors are then replaced by GPT-2's.
-  CaracalLayerParameters layer = make_caracal_layer_parameters(layer_config, static_cast<unsigned>(layer_index) + 1U, stream);
-  layer.value_weight = mx::copy(mx::slice(query_key_value_weight, {0, 2 * d_model}, {d_model, 3 * d_model}, stream), stream);
-  layer.value_bias = mx::copy(mx::slice(query_key_value_bias, {2 * d_model}, {3 * d_model}, stream), stream);
-  layer.output_weight = mx::copy(
+  CaracalLayerParameters transplanted_layer =
+      make_caracal_layer_parameters(layer_config, static_cast<unsigned>(layer_index) + 1U, stream);
+  transplanted_layer.value_weight =
+      mx::copy(mx::slice(query_key_value_weight, {0, 2 * d_model}, {d_model, 3 * d_model}, stream), stream);
+  transplanted_layer.value_bias = mx::copy(mx::slice(query_key_value_bias, {2 * d_model}, {3 * d_model}, stream), stream);
+  transplanted_layer.output_weight = mx::copy(
       require_parameter(parameters, block_parameter_name(layer_index, "mixer.output_weight"), {d_model, d_model}), stream);
-  layer.output_bias =
+  transplanted_layer.output_bias =
       mx::copy(require_parameter(parameters, block_parameter_name(layer_index, "mixer.output_bias"), {d_model}), stream);
-  return layer;
+  return transplanted_layer;
 }
 
 }  // namespace
 
-CaracalMixer::CaracalMixer(CaracalLayerConfig layer_config) : layer_config_(std::move(layer_config)) {
-  validate_caracal_layer_config(layer_config_);
+CaracalMixer::CaracalMixer(CaracalLayerConfig section_settings) : section_settings_(std::move(section_settings)) {
+  validate_caracal_section_settings(section_settings_);
 }
 
 std::string CaracalMixer::name() const { return kMixerName; }
 
 void CaracalMixer::transplant_block(NamedParameters& parameters, int layer_index, const Gpt2Architecture& architecture,
                                     mx::StreamOrDevice stream) const {
-  require_matching_architecture(layer_config_, architecture);
-  const CaracalLayerParameters layer = layer_from_softmax(parameters, layer_index, layer_config_, stream);
+  const CaracalLayerParameters transplanted_layer =
+      layer_from_softmax(parameters, layer_index, layer_config_for(section_settings_, architecture), stream);
   erase_softmax_tensors(parameters, layer_index);
-  add_with_prefix(parameters, block_parameter_name(layer_index, "mixer."), to_named_parameters(layer));
+  add_with_prefix(parameters, block_parameter_name(layer_index, "mixer."), to_named_parameters(transplanted_layer));
 }
 
 mx::array CaracalMixer::mix(const NamedParameters& parameters, int layer_index, const Gpt2Architecture& architecture,
                             const mx::array& normalized_hidden, const Gpt2ForwardOptions& options,
                             mx::StreamOrDevice stream) const {
-  require_matching_architecture(layer_config_, architecture);
-  const CaracalLayerParameters layer =
-      caracal_layer_parameters_from_named(parameters, block_parameter_name(layer_index, "mixer."), layer_config_);
-  const mx::array mixed = caracal_layer_forward(layer_config_, layer, normalized_hidden, stream);
+  const CaracalLayerConfig layer_config = layer_config_for(section_settings_, architecture);
+  const CaracalLayerParameters layer_parameters =
+      caracal_layer_parameters_from_named(parameters, block_parameter_name(layer_index, "mixer."), layer_config);
+  const mx::array mixed = caracal_layer_forward(layer_config, layer_parameters, normalized_hidden, stream);
   return apply_dropout(mixed, options.residual_dropout_probability, options.is_training, stream);
 }
 
@@ -80,7 +80,7 @@ bool CaracalMixer::supports_attention_dropout() const { return false; }
 // the gate stream act per token, and the convolution sums only j <= t.
 bool CaracalMixer::claims_causality() const { return true; }
 
-const CaracalLayerConfig& CaracalMixer::layer_config() const { return layer_config_; }
+const CaracalLayerConfig& CaracalMixer::section_settings() const { return section_settings_; }
 
 std::shared_ptr<const TokenMixer> make_caracal_mixer(const MethodSections& method_sections) {
   const auto section = method_sections.find(kMixerName);

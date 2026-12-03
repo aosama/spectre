@@ -30,14 +30,14 @@ struct RandomLayer {
   }
 };
 
-// Draws one tensor with the given scale and offset, stores it for MLX and its
+// Draws one tensor with the given spread and offset, stores it for MLX and its
 // double copy for the oracle, so both see identical numbers.
-void add_random_tensor(RandomLayer& layer, const std::string& name, const mx::Shape& shape, float scale, float offset,
+void add_random_tensor(RandomLayer& layer, const std::string& name, const mx::Shape& shape, float spread, float offset,
                        std::vector<double>& oracle_vector, unsigned seed, const mx::Device& device) {
   std::size_t element_count = 1;
   for (const int extent : shape) element_count *= static_cast<std::size_t>(extent);
   std::vector<float> values = support::random_float_values(element_count, seed);
-  for (float& value : values) value = value * scale + offset;
+  for (float& value : values) value = value * spread + offset;
   layer.named.emplace(name, support::to_device_array(values, shape, device));
   oracle_vector = support::widen_to_double(values);
 }
@@ -147,6 +147,32 @@ TEST_P(CaracalLayer, should_not_let_a_change_at_token_t_reach_any_earlier_output
   }
 }
 
+TEST_P(CaracalLayer, should_keep_early_outputs_within_the_probe_bar_when_a_large_late_token_changes) {
+  // GPT-2 scale (L = 1024, d = 768), where |r| reaches the thousands: the single
+  // FFT's rounding then moves outputs before the split by more than the probe's
+  // 1e-4 bar, while the default blocked convolution leaves them bit-identical.
+  constexpr int kSplit = 256;
+  RandomLayer layer = make_random_layer(768, 12, 430, GetParam());
+  const mx::array hidden_states = random_hidden_states(1, 1024, 768, 6, GetParam());
+  std::vector<float> changed_values = support::to_host_floats(hidden_states);
+  const std::vector<float> tail = support::random_float_values(changed_values.size(), 7);
+  for (std::size_t entry = static_cast<std::size_t>(kSplit) * 768; entry < changed_values.size(); ++entry) {
+    changed_values[entry] = 100.0f * tail[entry];
+  }
+  const mx::array changed_states = support::to_device_array(changed_values, hidden_states.shape(), GetParam());
+  for (const auto convolution : {caracal::CaracalConvolution::blocked, caracal::CaracalConvolution::fft}) {
+    layer.config.convolution = convolution;
+    const double past_change = worst_difference(
+        caracal::caracal_layer_forward(layer.config, layer.parameters(), hidden_states, GetParam()),
+        caracal::caracal_layer_forward(layer.config, layer.parameters(), changed_states, GetParam()), 0, kSplit);
+    if (convolution == caracal::CaracalConvolution::blocked) {
+      EXPECT_EQ(past_change, 0.0) << "the default convolution must be causal in float32, not only in exact arithmetic";
+    } else {
+      EXPECT_GT(past_change, 1e-4) << "the paper's single FFT is expected to fail the bar at this scale";
+    }
+  }
+}
+
 TEST_P(CaracalLayer, should_change_every_output_when_token_zero_changes_because_it_sets_the_first_kernel_tap) {
   // Expected, and causal: token 0 supplies g_0, which multiplies every v_t.
   const RandomLayer layer = make_random_layer(8, 2, 410, GetParam());
@@ -207,9 +233,14 @@ TEST_P(CaracalLayer, should_start_a_fresh_layer_with_unit_norm_zero_biases_and_a
   for (const float weight : support::to_host_floats(named.at("inner_norm_weight"))) EXPECT_EQ(weight, 1.0f);
   for (const float bias : support::to_host_floats(named.at("inner_norm_bias"))) EXPECT_EQ(bias, 0.0f);
   for (const float bias : support::to_host_floats(named.at("gate_output_bias"))) EXPECT_EQ(bias, 0.0f);
-  const std::vector<float> gate_input = support::to_host_floats(named.at("gate_input_weight"));
-  EXPECT_GT(*std::max_element(gate_input.begin(), gate_input.end()), 0.0f);  // not all zero: the gate is trainable from step one
-  EXPECT_LT(*std::max_element(gate_input.begin(), gate_input.end()), 0.2f);  // and small
+  for (const char* gate_weight_name : {"gate_input_weight", "gate_output_weight"}) {
+    SCOPED_TRACE(gate_weight_name);
+    const std::vector<float> gate_weights = support::to_host_floats(named.at(gate_weight_name));
+    // Not all zero, so the gate is trainable from step one, and small (stddev 0.02).
+    EXPECT_GT(*std::max_element(gate_weights.begin(), gate_weights.end()), 0.0f);
+    EXPECT_LT(*std::max_element(gate_weights.begin(), gate_weights.end()), 0.2f);
+    EXPECT_GT(*std::min_element(gate_weights.begin(), gate_weights.end()), -0.2f);
+  }
 }
 
 TEST_P(CaracalLayer, should_reject_inputs_and_parameters_that_do_not_fit_the_config) {

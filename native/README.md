@@ -199,20 +199,27 @@ methods:
 
 ## Caracal (Multi-Head Fourier) and the layered mixer
 
-`caracal` (arXiv:2605.00292, Issue #4) is the Multi-Head Fourier mixer: depthwise causal pre-convolution (3 taps), LayerNorm, a value stream, a gate stream that becomes a full-length per-channel kernel, an FFT causal convolution at length `next_power_of_two(2L - 1)`, and an output Linear. Its settings are `methods.caracal.d_model`, `head_count` and optionally `gate_init_stddev` (default 0.02). The transplant copies GPT-2's V slice and output projection and discards Q and K; everything else starts fresh, so it is not function-preserving. The tests check it against a plain-C++ O(L^2) double oracle at L = 1, 2, 7, 8, 1023, 1024, check that an FFT of length L or 2L - 2 does mismatch it, and gate all ten parameter tensors with finite differences.
+`caracal` (arXiv:2605.00292, Issue #4) is the Multi-Head Fourier mixer: depthwise causal pre-convolution (3 taps), LayerNorm, a value stream, a gate stream that becomes a full-length per-channel kernel, a causal convolution of the two, and an output Linear. Every `methods.caracal` key is optional (`caracal: {}` is valid): `d_model` and `head_count` are taken from the GPT-2 weights and, when given, must match them; `gate_init_stddev` defaults to 0.02; `convolution` picks how the causal convolution is computed:
+
+- `blocked` (default): FFTs over an online-multiplication tiling, O(L log² L). Every FFT that writes output t reads only inputs at positions ≤ t, so it is causal bit for bit and passes the leakage probe.
+- `fft`: the paper's single FFT at length `next_power_of_two(2L - 1)`, O(L log L). Its float32 rounding is spread over all outputs, so on transplanted GPT-2 the tail moves past logits by up to 0.097 and the probe fails (see `docs/deviations.md`). Kept for comparison.
+- `direct`: the masked O(L²) Toeplitz product, bit-for-bit causal; a reference for diagnosis, too slow to train with.
+
+On CPU at L = 1024, d = 768, `blocked` takes about 7.5x the single FFT for the convolution alone (60 ms against 8 ms forward), about 2x for the whole forward pass (a 2-block leakage probe: 10.9 s against 5.3 s). The transplant copies GPT-2's V slice and output projection and discards Q and K; everything else starts fresh, so it is not function-preserving. The tests check all three convolutions against a plain-C++ O(L^2) double oracle (L = 1, 2, 7, 8, 1023, 1024, and every length around the blocked tiling's band edges), check that an FFT of length L or 2L - 2 does mismatch it, check that `blocked` and `direct` leave earlier outputs bit-identical when a 1000x larger tail changes while `fft` does not, check their gradients against the analytic ones, and gate all ten parameter tensors of the layer with finite differences.
 
 `layered` builds a hybrid by block: `methods.layered.layer_mixers` lists one registered mixer name per GPT-2 block (12 for GPT-2 small; the list is checked against the model's block count at transplant and mix time), and each named method reads its own `methods.<name>` section:
 
 ```yaml
 methods:
   caracal: { d_model: 768, head_count: 12 }
+  sliding_window: { window_size: 256 }
   layered:
-    layer_mixers: [caracal, caracal, softmax, caracal, caracal, softmax, caracal, caracal, softmax, caracal, caracal, softmax]
+    layer_mixers: [caracal, caracal, sliding_window, caracal, caracal, sliding_window, caracal, caracal, sliding_window, caracal, caracal, sliding_window]
 training:
   mixer: layered
 ```
 
-Recipes: `train-caracal-hybrid.yaml` (softmax in blocks 2, 5, 8, 11; these become 256-token windows once E0.3 lands), `train-caracal-pure.yaml`, and matching `leakage-caracal-*.yaml` and `eval-caracal-*.yaml`.
+Recipes: `train-caracal-hybrid.yaml` (256-token `sliding_window` attention in blocks 2, 5, 8 and 11, as in the paper), `train-caracal-pure.yaml`, and matching `leakage-caracal-*.yaml` and `eval-caracal-*.yaml`. These recipes use weight decay 0.05 for every rank ≥ 2 tensor, which includes the identity-started `pre_convolution_weight` and the gate weights (see `docs/deviations.md`).
 
 ## Adding a method
 

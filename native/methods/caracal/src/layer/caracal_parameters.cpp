@@ -24,7 +24,7 @@ mx::array small_normal(const mx::Shape& shape, float stddev, unsigned seed, mx::
   return mx::random::normal(shape, mx::float32, /*loc=*/0.0f, stddev, mx::random::key(seed), stream);
 }
 
-const mx::array& find(const NamedParameters& named_parameters, const std::string& prefix, const char* name,
+const mx::array& find_layer_tensor(const NamedParameters& named_parameters, const std::string& prefix, const char* name,
                       const mx::Shape& expected_shape) {
   return require_parameter(named_parameters, prefixed_name(prefix, name), expected_shape);
 }
@@ -54,16 +54,16 @@ CaracalLayerParameters caracal_layer_parameters_from_named(const NamedParameters
   const int head_count = layer_config.head_count;
   const int head_width = layer_config.head_width();
   return CaracalLayerParameters{
-      find(named_parameters, prefix, "pre_convolution_weight", {d_model, kPreConvolutionTapCount}),
-      find(named_parameters, prefix, "inner_norm_weight", {d_model}),
-      find(named_parameters, prefix, "inner_norm_bias", {d_model}),
-      find(named_parameters, prefix, "value_weight", {d_model, d_model}),
-      find(named_parameters, prefix, "value_bias", {d_model}),
-      find(named_parameters, prefix, "gate_input_weight", {d_model, d_model}),
-      find(named_parameters, prefix, "gate_output_weight", {head_count, head_width, head_width}),
-      find(named_parameters, prefix, "gate_output_bias", {d_model}),
-      find(named_parameters, prefix, "output_weight", {d_model, d_model}),
-      find(named_parameters, prefix, "output_bias", {d_model}),
+      find_layer_tensor(named_parameters, prefix, "pre_convolution_weight", {d_model, kPreConvolutionTapCount}),
+      find_layer_tensor(named_parameters, prefix, "inner_norm_weight", {d_model}),
+      find_layer_tensor(named_parameters, prefix, "inner_norm_bias", {d_model}),
+      find_layer_tensor(named_parameters, prefix, "value_weight", {d_model, d_model}),
+      find_layer_tensor(named_parameters, prefix, "value_bias", {d_model}),
+      find_layer_tensor(named_parameters, prefix, "gate_input_weight", {d_model, d_model}),
+      find_layer_tensor(named_parameters, prefix, "gate_output_weight", {head_count, head_width, head_width}),
+      find_layer_tensor(named_parameters, prefix, "gate_output_bias", {d_model}),
+      find_layer_tensor(named_parameters, prefix, "output_weight", {d_model, d_model}),
+      find_layer_tensor(named_parameters, prefix, "output_bias", {d_model}),
   };
 }
 
