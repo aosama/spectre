@@ -1,0 +1,36 @@
+# E0.1 (#25): the fine-tuned softmax control. Pretrained GPT-2 small with every parameter trainable
+# (backbone at the co-training learning-rate scale), trained with exactly the recipe the SPECTRE runs got
+# (same data, steps, schedule, dropout, frozen backbone). Its test perplexity, not the
+# zero-shot 30.33, is the number every mixer's perplexity is divided by (#15).
+#
+# Run:  native/build/dev-local/mixbench_train --config native/configs/train-softmax-control.yaml
+compute:
+  device: gpu
+  matmul_precision: float32
+gpt2:
+  head_count: 12
+  weights_path: weights/gpt2-small.safetensors
+data:
+  tokens_path: data/wikitext2-gpt2-tokens.safetensors
+training:
+  mixer: softmax
+  cotraining: true
+  resume: false
+  micro_batch: 8
+  accumulation_steps: 4
+  max_epochs: 8
+  warmup_steps: 100
+  learning_rate_peak: 0.0003
+  learning_rate_floor: 0.00002
+  weight_decay: 0.05
+  gradient_clip_norm: 1.0
+  early_stop_patience: 2
+  wall_clock_budget_seconds: 21600
+  save_every_steps: 25
+  log_every_steps: 25
+  seed: 42
+  checkpoint_directory: checkpoints
+  run_name: softmax-control-cotrained
+  embedding_dropout: 0.1
+  residual_dropout: 0.1
+  attention_dropout: 0.0
