@@ -1,9 +1,7 @@
 #include "mixbench/trainer.hpp"
 
-#include <atomic>
 #include <chrono>
 #include <cmath>
-#include <csignal>
 #include <functional>
 #include <iomanip>
 #include <limits>
@@ -20,35 +18,14 @@
 #include "mixbench/parameter_roles.hpp"
 #include "mixbench/perplexity.hpp"
 #include "mixbench/token_blocks.hpp"
+#include "mixbench/training_batches.hpp"
+#include "mixbench/training_stop_signals.hpp"
 
 namespace mx = mlx::core;
 
 namespace mixbench {
 
 namespace {
-
-std::atomic<bool> stop_after_this_step{false};
-
-void request_training_stop(int) { stop_after_this_step.store(true); }
-
-class TrainingStopSignals {
- public:
-  TrainingStopSignals() {
-    stop_after_this_step.store(false);
-    previous_interrupt_ = std::signal(SIGINT, request_training_stop);
-    previous_terminate_ = std::signal(SIGTERM, request_training_stop);
-  }
-  ~TrainingStopSignals() {
-    std::signal(SIGINT, previous_interrupt_);
-    std::signal(SIGTERM, previous_terminate_);
-  }
-  TrainingStopSignals(const TrainingStopSignals&) = delete;
-  TrainingStopSignals& operator=(const TrainingStopSignals&) = delete;
-
- private:
-  void (*previous_interrupt_)(int) = SIG_DFL;
-  void (*previous_terminate_)(int) = SIG_DFL;
-};
 
 double seconds_since(std::chrono::steady_clock::time_point started) {
   return std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
@@ -158,32 +135,11 @@ void apply_adamw(NamedParameters& parameters, OptimizerMoments& moments, const s
   mx::eval(updated_tensors);
 }
 
-int steps_in_one_epoch(int block_count, int micro_batch, int accumulation_steps) {
-  const int effective_batch = micro_batch * accumulation_steps;
-  if (block_count < effective_batch) {
-    throw std::invalid_argument("the training split has fewer blocks than one effective batch");
-  }
-  return block_count / effective_batch;
-}
-
 std::vector<mx::array> batches_for_step(const mx::array& train_blocks, int completed_steps, int epoch_step_count,
                                         const TrainingRunConfig& training, mx::StreamOrDevice stream) {
-  const int epoch = completed_steps / epoch_step_count;
-  const int step_in_epoch = completed_steps % epoch_step_count;
-  const std::uint32_t order_seed = static_cast<std::uint32_t>(training.seed) + static_cast<std::uint32_t>(epoch);
-  const std::vector<int> block_order = seeded_block_order(train_blocks.shape(0), order_seed);
-  const int effective_batch = training.micro_batch * training.accumulation_steps;
-  const int first_block = step_in_epoch * effective_batch;
-  std::vector<mx::array> batches;
-  for (int micro_index = 0; micro_index < training.accumulation_steps; ++micro_index) {
-    std::vector<int> block_indices(static_cast<std::size_t>(training.micro_batch));
-    for (int row_index = 0; row_index < training.micro_batch; ++row_index) {
-      block_indices[static_cast<std::size_t>(row_index)] =
-          block_order[static_cast<std::size_t>(first_block + micro_index * training.micro_batch + row_index)];
-    }
-    batches.push_back(gather_token_blocks(train_blocks, block_indices, stream));
-  }
-  return batches;
+  return micro_batches_for_step(train_blocks, completed_steps, epoch_step_count,
+                                BatchSelection{training.micro_batch, training.accumulation_steps, training.seed},
+                                stream);
 }
 
 Gpt2ForwardOptions training_forward_options(const TrainingRunConfig& training) {
@@ -291,7 +247,7 @@ TrainingRun prepare_training_run(const ExperimentConfig& experiment, const Train
 // Empty while training may continue; otherwise why it must stop before the next step.
 std::string stop_reason_before_step(const TrainingRunConfig& training,
                                     std::chrono::steady_clock::time_point training_started) {
-  if (stop_after_this_step.load()) {
+  if (training_stop_requested()) {
     return "signal";
   }
   if (seconds_since(training_started) > training.wall_clock_budget_seconds) {

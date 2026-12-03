@@ -256,6 +256,9 @@ target_link_libraries(mixbench_tokenize PRIVATE mixbench_corpus mixbench_warning
 # Kept in one section, added with target_sources, so the method folders and the
 # other tickets that edit the lists above do not collide with these lines.
 target_sources(mixbench_core PRIVATE
-  src/eval/logit_divergence.cpp)
+  src/eval/logit_divergence.cpp
+  src/train/training_batches.cpp
+  src/train/training_stop_signals.cpp)
 target_sources(mixbench_unit_tests PRIVATE
-  tests/unit/test_logit_divergence.cpp)
+  tests/unit/test_logit_divergence.cpp
+  tests/unit/test_training_batches.cpp)
