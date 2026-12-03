@@ -1,0 +1,20 @@
+# T4.1 causality probe on the fine-tuned window-64 checkpoint (train-window-64.yaml, run_name window-64).
+# split_position 64 is the first point where the window starts dropping keys, so cutting there is the sharpest test
+# that the tiled kernel leaks nothing across its tile seams.
+compute:
+  device: cpu
+methods:
+  sliding_window:
+    window_size: 64
+gpt2:
+  head_count: 12
+  weights_path: weights/gpt2-small.safetensors
+data:
+  tokens_path: data/wikitext2-gpt2-tokens.safetensors
+leakage:
+  mixer: sliding_window
+  split: test
+  block_count: 24
+  split_position: 64
+  prefix_lengths: [108, 364, 777]
+  checkpoint_path: checkpoints/window-64.best.safetensors

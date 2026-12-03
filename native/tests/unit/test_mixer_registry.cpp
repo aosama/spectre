@@ -11,6 +11,8 @@
 
 namespace {
 
+const char* const kSlidingWindowSection = "window_size: 4\n";
+
 const char* const kSpectreSection = R"(d_model: 8
 head_count: 2
 n_fft: 8
@@ -20,12 +22,13 @@ causal_chunk_count: 2
 
 }  // namespace
 
-TEST(MixerRegistry, should_list_softmax_and_spectre_in_a_stable_order) {
-  EXPECT_EQ(mixbench::registered_mixer_names(), (std::vector<std::string>{"softmax", "spectre"}));
+TEST(MixerRegistry, should_list_every_registered_mixer_in_a_stable_order) {
+  EXPECT_EQ(mixbench::registered_mixer_names(), (std::vector<std::string>{"softmax", "spectre", "sliding_window"}));
 }
 
 TEST(MixerRegistry, should_build_every_registered_mixer_under_its_own_name) {
-  const mixbench::MethodSections method_sections = {{"spectre", kSpectreSection}};
+  const mixbench::MethodSections method_sections = {{"spectre", kSpectreSection},
+                                                    {"sliding_window", kSlidingWindowSection}};
   for (const std::string& mixer_name : mixbench::registered_mixer_names()) {
     EXPECT_EQ(mixbench::make_token_mixer(mixer_name, method_sections)->name(), mixer_name);
   }
@@ -46,6 +49,7 @@ TEST(MixerRegistry, should_reject_an_unknown_name_and_list_the_registered_ones) 
 TEST(MixerRegistry, should_pass_the_sections_through_so_the_method_can_reject_them) {
   EXPECT_THROW(mixbench::make_token_mixer("spectre", {}), std::invalid_argument);
   EXPECT_THROW(mixbench::make_token_mixer("softmax", {{"softmax", "{}"}}), std::invalid_argument);
+  EXPECT_THROW(mixbench::make_token_mixer("sliding_window", {}), std::invalid_argument);
 }
 
 TEST(MixerRegistry, should_build_the_mixer_of_every_shipped_recipe) {

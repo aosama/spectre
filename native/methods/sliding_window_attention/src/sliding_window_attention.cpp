@@ -1,0 +1,72 @@
+#include "mixbench/sliding_window_attention/sliding_window_attention.hpp"
+
+#include <stdexcept>
+#include <utility>
+
+#include "mixbench/affine.hpp"
+#include "mixbench/dropout.hpp"
+#include "mixbench/gpt2_architecture.hpp"
+
+namespace mx = mlx::core;
+
+namespace mixbench::sliding_window_attention {
+
+namespace {
+
+constexpr const char* kMixerName = "sliding_window";
+
+}  // namespace
+
+SlidingWindowAttentionMixer::SlidingWindowAttentionMixer(SlidingWindowSettings settings)
+    : settings_(std::move(settings)) {
+  if (settings_.window_size < 1) {
+    throw std::invalid_argument("window_size must be at least 1");
+  }
+}
+
+std::string SlidingWindowAttentionMixer::name() const { return kMixerName; }
+
+void SlidingWindowAttentionMixer::transplant_block(NamedParameters& parameters, int layer_index,
+                                                   const Gpt2Architecture& architecture, mx::StreamOrDevice) const {
+  // The window changes which keys are read, not the weights, so the pretrained tensors stay. The
+  // shape check still runs so a broken import fails at load, not mid-training.
+  const int d_model = architecture.d_model;
+  require_parameter(parameters, block_parameter_name(layer_index, "mixer.qkv_weight"), {d_model, 3 * d_model});
+  require_parameter(parameters, block_parameter_name(layer_index, "mixer.output_weight"), {d_model, d_model});
+}
+
+mx::array SlidingWindowAttentionMixer::mix(const NamedParameters& parameters, int layer_index,
+                                           const Gpt2Architecture& architecture,
+                                           const mx::array& normalized_hidden, const Gpt2ForwardOptions& options,
+                                           mx::StreamOrDevice stream) const {
+  const int d_model = architecture.d_model;
+  const softmax_attention::AttentionHeads heads = softmax_attention::project_attention_heads(
+      require_parameter(parameters, block_parameter_name(layer_index, "mixer.qkv_weight"), {d_model, 3 * d_model}),
+      require_parameter(parameters, block_parameter_name(layer_index, "mixer.qkv_bias"), {3 * d_model}),
+      normalized_hidden, architecture.head_count, stream);
+  const mx::array mixed_heads = banded_causal_attention(heads, settings_.window_size,
+                                                        options.attention_dropout_probability, options.is_training,
+                                                        stream);
+  const mx::array attended = affine(
+      softmax_attention::merge_attention_heads(mixed_heads, stream),
+      require_parameter(parameters, block_parameter_name(layer_index, "mixer.output_weight"), {d_model, d_model}),
+      require_parameter(parameters, block_parameter_name(layer_index, "mixer.output_bias"), {d_model}), stream);
+  return apply_dropout(attended, options.residual_dropout_probability, options.is_training, stream);
+}
+
+bool SlidingWindowAttentionMixer::supports_attention_dropout() const { return true; }
+
+// Reading only earlier keys inside the window is causal by construction; the leakage probe still tests it.
+bool SlidingWindowAttentionMixer::claims_causality() const { return true; }
+
+const SlidingWindowSettings& SlidingWindowAttentionMixer::settings() const { return settings_; }
+
+std::shared_ptr<const TokenMixer> make_sliding_window_mixer(const MethodSections& method_sections) {
+  const auto section = method_sections.find(kMixerName);
+  if (section == method_sections.end()) {
+    throw std::invalid_argument("the sliding_window mixer requires a methods.sliding_window section");
+  }
+  return std::make_shared<SlidingWindowAttentionMixer>(parse_sliding_window_section(section->second));
+}
+
+}  // namespace mixbench::sliding_window_attention

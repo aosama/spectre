@@ -1,0 +1,19 @@
+# E0.3 (#25): the GPU twin of eval-window-1024-zeroshot.yaml. Run it and eval-gpt2-baseline-gpu.yaml: the two
+# perplexities must be identical (window 1024 on 1024-token blocks is plain softmax), and should be the
+# 30.3261 recorded in docs/realmodel-report.md. Full float32 matmul, because TF32 would move the fourth decimal.
+compute:
+  device: gpu
+  matmul_precision: float32
+methods:
+  sliding_window:
+    window_size: 1024
+gpt2:
+  head_count: 12
+  weights_path: weights/gpt2-small.safetensors
+data:
+  tokens_path: data/wikitext2-gpt2-tokens.safetensors
+eval:
+  mixer: sliding_window
+  split: test
+  micro_batch: 1
+  checkpoint_path: ""

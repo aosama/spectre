@@ -1,0 +1,20 @@
+# T4.1 causality probe on the fine-tuned window-256 checkpoint (train-window-256.yaml, run_name window-256).
+# split_position 256 is the first point where the window starts dropping keys, so cutting there is the sharpest test
+# that the tiled kernel leaks nothing across its tile seams.
+compute:
+  device: cpu
+methods:
+  sliding_window:
+    window_size: 256
+gpt2:
+  head_count: 12
+  weights_path: weights/gpt2-small.safetensors
+data:
+  tokens_path: data/wikitext2-gpt2-tokens.safetensors
+leakage:
+  mixer: sliding_window
+  split: test
+  block_count: 24
+  split_position: 256
+  prefix_lengths: [300, 556, 777]
+  checkpoint_path: checkpoints/window-256.best.safetensors
