@@ -251,3 +251,11 @@ target_link_libraries(mixbench_scaling PRIVATE mixbench_core mixbench_warnings)
 # tokenizes them with GPT-2's BPE and writes the token-block file.
 add_executable(mixbench_tokenize apps/mixbench_tokenize.cpp)
 target_link_libraries(mixbench_tokenize PRIVATE mixbench_corpus mixbench_warnings)
+
+# --- Issue #26: staged distillation protocol and WikiText-103 data -----------
+# Kept in one section, added with target_sources, so the method folders and the
+# other tickets that edit the lists above do not collide with these lines.
+target_sources(mixbench_core PRIVATE
+  src/eval/logit_divergence.cpp)
+target_sources(mixbench_unit_tests PRIVATE
+  tests/unit/test_logit_divergence.cpp)
