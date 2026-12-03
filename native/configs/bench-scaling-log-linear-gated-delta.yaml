@@ -1,0 +1,32 @@
+# E3 (#29) scaling case for the log-linear Gated DeltaNet mixer (chunk 64), next to E2 (gated_delta,
+# chunk 64) as the linear reference: forward + backward time and peak memory at growing lengths.
+# Expected time T (a + b log2(T / C)): a fitted slope of about 1.11-1.22 over 1k-64k, against about
+# 1.0 for E2. The level count grows with the length, so max_sequence_length follows it through the
+# {sequence_length} placeholder (17 levels at 65536). Memory under autodiff grows as
+# (T / C) log2(T / C) d^2 per head, about 168 MB per head at 64k against about 17 MB for E2.
+# Softmax is left out: bench-scaling-gated-delta.yaml already records it at the same lengths.
+#
+# Run:  native/build/dev-local/mixbench_scaling --config native/configs/bench-scaling-log-linear-gated-delta.yaml
+# Writes scaling.csv and scaling.md into output_directory.
+compute:
+  device: gpu
+scaling:
+  sequence_lengths: [512, 1024, 2048, 4096, 8192, 16384, 32768, 65536]
+  batch_size: 1
+  d_model: 768
+  head_count: 12
+  warmup_runs: 2
+  timed_runs: 5
+  output_directory: runs/scaling-log-linear-gated-delta
+  cases:
+    - label: "log-linear gated delta C=64"
+      mixer: log_linear_gated_delta
+      maximum_time_slope: 1.3
+      settings:
+        chunk_size: 64
+        max_sequence_length: "{sequence_length}"
+    - label: "gated delta C=64"
+      mixer: gated_delta
+      maximum_time_slope: 1.15
+      settings:
+        chunk_size: 64

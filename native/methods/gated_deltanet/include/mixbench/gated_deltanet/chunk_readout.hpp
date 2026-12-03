@@ -5,8 +5,9 @@
 namespace mixbench::gated_deltanet {
 
 // The intra-chunk readout, written against an explicit C x C coefficient matrix so the weights are a
-// seam: Gated DeltaNet passes Gamma o tril_inclusive (ChunkDecays::within_chunk_decays); the
-// log-linear variant (E3, #29) will pass Gamma o sum_l lambda^(l) mask_l without touching this code.
+// seam: Gated DeltaNet passes Gamma o tril_inclusive (ChunkDecays::within_chunk_decays) and reads U~;
+// the log-linear variant (E3, #29) passes its level-weighted delta-rule matrix
+// ((Q K^T o Gamma) A diag(beta)) o sum_l lambda^(l) mask_l to intra_chunk_readout and reads V.
 
 // (Q K^T) o coefficient_weights for every chunk: query_tiles, key_tiles (B, H, n, C, d_k) and
 // coefficient_weights (B, H, n, C, C) -> (B, H, n, C, C). The weights must already be zero above the

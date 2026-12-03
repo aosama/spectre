@@ -31,7 +31,7 @@ struct CarriedReadout {
 };
 
 // The one sequential part of the chunkwise form, behind an interface: Gated DeltaNet carries one
-// state; the log-linear variant (E3, #29) will carry a Fenwick set of states with the same terms.
+// state; the log-linear variant (E3, #29) carries a Fenwick set of states with the same terms.
 class InterChunkStateCarrier {
  public:
   virtual ~InterChunkStateCarrier() = default;

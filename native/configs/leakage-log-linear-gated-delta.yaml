@@ -1,0 +1,29 @@
+# E3 (#29): causality probe (Tests A-E) on the log-linear Gated DeltaNet mixer. Empty
+# checkpoint_path probes the freshly transplanted model, which is enough for causality (the property
+# is structural: the level gather is masked above the diagonal and the Fenwick carrier reads only
+# earlier chunks); point it at checkpoints/e3-log-linear-gated-delta.stage-C.safetensors to probe
+# the trained one. split_position 64 is the first chunk boundary, where a carry bug would show first.
+#
+# Run:  native/build/dev-local/mixbench_leakage --config native/configs/leakage-log-linear-gated-delta.yaml
+compute:
+  device: cpu
+gpt2:
+  head_count: 12
+  weights_path: weights/gpt2-small.safetensors
+data:
+  tokens_path: data/wikitext2-gpt2-tokens.safetensors
+methods:
+  log_linear_gated_delta:
+    chunk_size: 64
+    shortest_half_life_tokens: 16
+    longest_half_life_tokens: 1024
+    initial_write_strength: 0.5
+    initial_readout_scale: 1.0
+    max_sequence_length: 1024
+leakage:
+  mixer: log_linear_gated_delta
+  split: test
+  block_count: 24
+  split_position: 64
+  prefix_lengths: [100, 300, 777]
+  checkpoint_path: ""

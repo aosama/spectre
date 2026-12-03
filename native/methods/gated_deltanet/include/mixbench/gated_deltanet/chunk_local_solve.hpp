@@ -27,10 +27,13 @@ struct ChunkDecays {
   mlx::core::array whole_chunk_decay;       // e^{g_C}, (B, H, n)
 };
 
-// U~ and W of every chunk.
+// U~ and W of every chunk, and A itself. A is kept because the log-linear variant (E3, #29) weights
+// the chunk's whole delta-rule matrix (Q K^T o Gamma) A diag(beta) per level, after the inverse, and
+// that matrix cannot be recovered from U~.
 struct ChunkLocalSolution {
   mlx::core::array pseudo_values;      // U~ = A diag(beta) V,      (B, H, n, C, d_v)
   mlx::core::array state_corrections;  // W  = A diag(beta e^g) K,  (B, H, n, C, d_k)
+  mlx::core::array solve_matrix;       // A, unit lower-triangular, (B, H, n, C, C)
 };
 
 // log_decay_tiles (B, H, n, C) -> the decays above. Throws std::invalid_argument for a rank other than 4.

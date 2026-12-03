@@ -71,7 +71,7 @@ ChunkLocalSolution solve_chunk_local(const mx::array& key_tiles, const mx::array
   const mx::array key_weights = mx::multiply(write_strength_tiles, decays.decay_from_chunk_start, stream);
   const mx::array state_corrections =
       mx::matmul(solve_matrix, mx::multiply(as_column(key_weights, stream), key_tiles, stream), stream);
-  return ChunkLocalSolution{pseudo_values, state_corrections};
+  return ChunkLocalSolution{pseudo_values, state_corrections, solve_matrix};
 }
 
 }  // namespace mixbench::gated_deltanet

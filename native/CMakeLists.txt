@@ -99,6 +99,7 @@ include(methods/caracal/method.cmake)
 include(methods/hedgehog_linear_attention/method.cmake)
 include(methods/sliding_window_attention/method.cmake)
 include(methods/gated_deltanet/method.cmake)
+include(methods/log_linear_gated_deltanet/method.cmake)
 
 # The scaling benchmark (T4.2) and the layer it shares with the GPU kernel
 # profile (T4.3) are not attention methods, so they live under src/bench and are

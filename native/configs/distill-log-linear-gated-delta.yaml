@@ -1,0 +1,101 @@
+# E3 (#29): log-linear Gated DeltaNet in every block, continued from the converted E2 model
+# (distill-gated-delta.yaml) on WikiText-103. 8 x 4 x 1024 = 32768 tokens per step.
+#
+# Starting point. The student loads a checkpoint as it is, and an E2 checkpoint has no lambda
+# projection, so lift it first (W = 0, lambda = 1: the lifted model computes the E2 model):
+#   native/build/dev-local/mixbench_lift_gated_delta_checkpoint --config native/configs/lift-gated-delta-to-log-linear.yaml
+# It reads checkpoints/e2-gated-delta.stage-C.safetensors (PLACEHOLDER: the stage-C checkpoint of
+# the E2 run; change both configs if that run is named differently) and writes the file below.
+#
+#   A  ~5M tokens (153 steps): teacher-forced per-layer matching after the output projection, as E2's
+#      stage A, training ONLY the lambda projection (level_mix_weight, level_mix_bias) at cosine
+#      1e-3 -> 1e-5, weight decay 0. Everything else is frozen, so any change is the levels' doing.
+#   B  40M tokens (1221 steps): KL(teacher || student), mixer 1e-4 -> 1e-5, backbone flat 1e-5, with
+#      E2's gates and the lambda projection in a decay-free group. As distill-gated-delta.yaml.
+#   C  20M tokens (611 steps): cross-entropy with the same groups and the E0.1 control's dropout.
+#
+# The confound control is distill-gated-delta-continued-control.yaml: E2 continued for the same
+# 1985 steps. Compare against it, not against the E2 checkpoint, or the gain mixes the levels with
+# the extra training. Watch the learned lambda per level: if it stays flat, E3 has collapsed into E2.
+#
+# Run:  native/build/dev-local/mixbench_distill --config native/configs/distill-log-linear-gated-delta.yaml
+compute:
+  device: gpu
+  matmul_precision: float32
+gpt2:
+  head_count: 12
+  weights_path: weights/gpt2-small.safetensors
+data:
+  tokens_path: data/wikitext103-gpt2-tokens.safetensors
+methods:
+  log_linear_gated_delta:
+    chunk_size: 64
+    shortest_half_life_tokens: 16
+    longest_half_life_tokens: 1024
+    initial_write_strength: 0.5
+    initial_readout_scale: 1.0
+    max_sequence_length: 1024
+distillation:
+  student:
+    mixer: log_linear_gated_delta
+    checkpoint_path: checkpoints/e2-gated-delta.stage-C.log-linear.safetensors
+  micro_batch: 8
+  accumulation_steps: 4
+  seed: 42
+  resume: false
+  checkpoint_directory: checkpoints
+  run_name: e3-log-linear-gated-delta
+  save_every_steps: 25
+  wall_clock_budget_seconds: 28800
+  validation_block_count: 0
+  stages:
+    - name: A
+      enabled: true
+      objective: layer_output_matching
+      comparison_point: after_output_projection
+      budget_tokens: 5000000
+      warmup_steps: 20
+      weight_decay: 0.0
+      gradient_clip_norm: 1.0
+      log_every_steps: 10
+      validate_every_steps: 50
+      learning_rate_groups:
+        - {name: level_mix, select: ["blocks.*.mixer.level_mix_*"], peak: 1.0e-3, floor: 1.0e-5}
+    - name: B
+      enabled: true
+      objective: logit_kl
+      budget_tokens: 40000000
+      warmup_steps: 50
+      weight_decay: 0.05
+      gradient_clip_norm: 1.0
+      log_every_steps: 10
+      validate_every_steps: 200
+      learning_rate_groups:
+        - name: gates
+          select: ["blocks.*.mixer.decay_*", "blocks.*.mixer.write_gate_*", "blocks.*.mixer.readout_scale",
+                   "blocks.*.mixer.output_gate_weight", "blocks.*.mixer.level_mix_*"]
+          peak: 1.0e-4
+          floor: 1.0e-5
+          weight_decay: 0.0
+        - {name: mixer, select: [mixer], peak: 1.0e-4, floor: 1.0e-5}
+        - {name: backbone, select: [backbone], peak: 1.0e-5, floor: 1.0e-5}
+    - name: C
+      enabled: true
+      objective: cross_entropy
+      budget_tokens: 20000000
+      warmup_steps: 50
+      weight_decay: 0.05
+      gradient_clip_norm: 1.0
+      log_every_steps: 10
+      validate_every_steps: 200
+      embedding_dropout: 0.1
+      residual_dropout: 0.1
+      learning_rate_groups:
+        - name: gates
+          select: ["blocks.*.mixer.decay_*", "blocks.*.mixer.write_gate_*", "blocks.*.mixer.readout_scale",
+                   "blocks.*.mixer.output_gate_weight", "blocks.*.mixer.level_mix_*"]
+          peak: 1.0e-4
+          floor: 1.0e-5
+          weight_decay: 0.0
+        - {name: mixer, select: [mixer], peak: 1.0e-4, floor: 1.0e-5}
+        - {name: backbone, select: [backbone], peak: 1.0e-5, floor: 1.0e-5}

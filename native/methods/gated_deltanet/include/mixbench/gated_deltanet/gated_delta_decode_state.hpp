@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 #include <mlx/mlx.h>
 
 namespace mixbench::gated_deltanet {
@@ -11,10 +13,13 @@ struct DecodeTokenInputs {
   mlx::core::array value;           // (B, H, d_v)
   mlx::core::array log_decay;       // (B, H): log(alpha) <= 0
   mlx::core::array write_strength;  // (B, H): beta in [0, 1]
+  // (B, H, levels): the readout weight of every Fenwick level, for a multi-level state such as the
+  // log-linear variant's (E3, #29). A single-state rule has nothing to weight and rejects it.
+  std::optional<mlx::core::array> level_weights = std::nullopt;
 };
 
 // Token-by-token decoding behind an interface: Gated DeltaNet keeps one d_k x d_v state per head;
-// the log-linear variant (E3, #29) will keep a Fenwick set of them behind the same calls.
+// the log-linear variant (E3, #29) keeps a Fenwick set of them behind the same calls.
 class RecurrentDecodeState {
  public:
   virtual ~RecurrentDecodeState() = default;

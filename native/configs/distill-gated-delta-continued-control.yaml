@@ -1,0 +1,95 @@
+# E3 (#29) confound control: the converted E2 model continued for exactly E3's extra budget
+# (distill-log-linear-gated-delta.yaml: 153 + 1221 + 611 steps, same data, seed, groups and rates),
+# with no levels. E3's gain over THIS run is the levels' gain; its gain over the E2 checkpoint alone
+# would also count the extra training.
+#
+# Stage A has no lambda projection to train, so it trains E2's per-head gate tensors (W_a, dt_bias,
+# A_log, W_b, b_beta, readout scale) at E3's stage-A rate: the closest small, decay-free set, with
+# everything else frozen, over the same 5M tokens. Stages B and C are E3's, minus the lambda selector.
+#
+# Starts from checkpoints/e2-gated-delta.stage-C.safetensors (PLACEHOLDER: the stage-C checkpoint of
+# the E2 run, the same file lift-gated-delta-to-log-linear.yaml reads).
+#
+# Run:  native/build/dev-local/mixbench_distill --config native/configs/distill-gated-delta-continued-control.yaml
+compute:
+  device: gpu
+  matmul_precision: float32
+gpt2:
+  head_count: 12
+  weights_path: weights/gpt2-small.safetensors
+data:
+  tokens_path: data/wikitext103-gpt2-tokens.safetensors
+methods:
+  gated_delta:
+    chunk_size: 64
+    shortest_half_life_tokens: 16
+    longest_half_life_tokens: 1024
+    initial_write_strength: 0.5
+    initial_readout_scale: 1.0
+distillation:
+  student:
+    mixer: gated_delta
+    checkpoint_path: checkpoints/e2-gated-delta.stage-C.safetensors
+  micro_batch: 8
+  accumulation_steps: 4
+  seed: 42
+  resume: false
+  checkpoint_directory: checkpoints
+  run_name: e2-gated-delta-continued-control
+  save_every_steps: 25
+  wall_clock_budget_seconds: 28800
+  validation_block_count: 0
+  stages:
+    - name: A
+      enabled: true
+      objective: layer_output_matching
+      comparison_point: after_output_projection
+      budget_tokens: 5000000
+      warmup_steps: 20
+      weight_decay: 0.0
+      gradient_clip_norm: 1.0
+      log_every_steps: 10
+      validate_every_steps: 50
+      learning_rate_groups:
+        - name: gates
+          select: ["blocks.*.mixer.decay_*", "blocks.*.mixer.write_gate_*", "blocks.*.mixer.readout_scale"]
+          peak: 1.0e-3
+          floor: 1.0e-5
+    - name: B
+      enabled: true
+      objective: logit_kl
+      budget_tokens: 40000000
+      warmup_steps: 50
+      weight_decay: 0.05
+      gradient_clip_norm: 1.0
+      log_every_steps: 10
+      validate_every_steps: 200
+      learning_rate_groups:
+        - name: gates
+          select: ["blocks.*.mixer.decay_*", "blocks.*.mixer.write_gate_*", "blocks.*.mixer.readout_scale",
+                   "blocks.*.mixer.output_gate_weight"]
+          peak: 1.0e-4
+          floor: 1.0e-5
+          weight_decay: 0.0
+        - {name: mixer, select: [mixer], peak: 1.0e-4, floor: 1.0e-5}
+        - {name: backbone, select: [backbone], peak: 1.0e-5, floor: 1.0e-5}
+    - name: C
+      enabled: true
+      objective: cross_entropy
+      budget_tokens: 20000000
+      warmup_steps: 50
+      weight_decay: 0.05
+      gradient_clip_norm: 1.0
+      log_every_steps: 10
+      validate_every_steps: 200
+      embedding_dropout: 0.1
+      residual_dropout: 0.1
+      learning_rate_groups:
+        - name: gates
+          select: ["blocks.*.mixer.decay_*", "blocks.*.mixer.write_gate_*", "blocks.*.mixer.readout_scale",
+                   "blocks.*.mixer.output_gate_weight"]
+          peak: 1.0e-4
+          floor: 1.0e-5
+          weight_decay: 0.0
+        - {name: mixer, select: [mixer], peak: 1.0e-4, floor: 1.0e-5}
+        - {name: backbone, select: [backbone], peak: 1.0e-5, floor: 1.0e-5}

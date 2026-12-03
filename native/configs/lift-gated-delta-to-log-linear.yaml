@@ -1,0 +1,29 @@
+# E3 (#29): turns the converted E2 checkpoint into E3's starting point. The lift adds the lambda
+# projection to every block at W = 0, lambda = 1, writes the copy beside the original with
+# ".log-linear" before the extension, then measures its WikiText-2 test perplexity, which must equal
+# the E2 checkpoint's own (eval-gated-delta.yaml pointed at the same file): at lambda = 1 E3 computes E2.
+# checkpoint_path is a PLACEHOLDER for the E2 run's stage-C checkpoint.
+#
+# Run:  native/build/dev-local/mixbench_lift_gated_delta_checkpoint --config native/configs/lift-gated-delta-to-log-linear.yaml
+# Then: native/build/dev-local/mixbench_distill --config native/configs/distill-log-linear-gated-delta.yaml
+compute:
+  device: gpu
+  matmul_precision: float32
+gpt2:
+  head_count: 12
+  weights_path: weights/gpt2-small.safetensors
+data:
+  tokens_path: data/wikitext2-gpt2-tokens.safetensors
+methods:
+  log_linear_gated_delta:
+    chunk_size: 64
+    shortest_half_life_tokens: 16
+    longest_half_life_tokens: 1024
+    initial_write_strength: 0.5
+    initial_readout_scale: 1.0
+    max_sequence_length: 1024
+eval:
+  mixer: log_linear_gated_delta
+  split: test
+  micro_batch: 8
+  checkpoint_path: checkpoints/e2-gated-delta.stage-C.safetensors

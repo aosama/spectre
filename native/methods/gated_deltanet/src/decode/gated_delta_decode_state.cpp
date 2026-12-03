@@ -44,6 +44,9 @@ void GatedDeltaDecodeState::require_token_shapes(const DecodeTokenInputs& token)
       token.log_decay.shape() != gate_shape || token.write_strength.shape() != gate_shape) {
     throw std::invalid_argument("a gated_delta decode step takes (B, H, d) query, key, value and (B, H) gates");
   }
+  if (token.level_weights.has_value()) {
+    throw std::invalid_argument("a gated_delta decode state has one level, so it takes no level weights");
+  }
 }
 
 mx::array GatedDeltaDecodeState::step(const DecodeTokenInputs& token) {

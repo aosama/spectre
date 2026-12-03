@@ -1,0 +1,28 @@
+# E3 (#29): WikiText-2 test perplexity of GPT-2 small with every attention block swapped for
+# log-linear Gated DeltaNet. With checkpoint_path empty this is the zero-shot swapped model, which at
+# lambda = 1 equals E2's zero-shot model (eval-gated-delta.yaml) to float32 rounding. After
+# distillation, point checkpoint_path at checkpoints/e3-log-linear-gated-delta.stage-C.safetensors
+# (run_name of distill-log-linear-gated-delta.yaml).
+#
+# Run:  native/build/dev-local/mixbench_eval --config native/configs/eval-log-linear-gated-delta.yaml
+compute:
+  device: gpu
+  matmul_precision: float32
+gpt2:
+  head_count: 12
+  weights_path: weights/gpt2-small.safetensors
+data:
+  tokens_path: data/wikitext2-gpt2-tokens.safetensors
+methods:
+  log_linear_gated_delta:
+    chunk_size: 64
+    shortest_half_life_tokens: 16
+    longest_half_life_tokens: 1024
+    initial_write_strength: 0.5
+    initial_readout_scale: 1.0
+    max_sequence_length: 1024
+eval:
+  mixer: log_linear_gated_delta
+  split: test
+  micro_batch: 8
+  checkpoint_path: ""
