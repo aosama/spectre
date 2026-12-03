@@ -1,8 +1,10 @@
 #pragma once
 
+#include <cstddef>
 #include <string>
 #include <vector>
 
+#include "mixbench/learning_rate_groups.hpp"
 #include "mixbench/named_parameters.hpp"
 
 namespace mixbench {
@@ -17,13 +19,23 @@ bool is_mixer_parameter(const std::string& parameter_name);
 // scale is named layer_norm_weight, which does not contain the substring "ln.".
 bool parameter_uses_weight_decay(const std::string& parameter_name, const mlx::core::array& parameter);
 
-// Mixer parameters keep the schedule as written. Under co-training the backbone
-// uses 1/30 of that schedule, the ratio of the Python backbone peak to the
-// mixer peak. A backbone parameter with co-training off has no rate.
-float parameter_learning_rate_scale(const std::string& parameter_name, bool cotraining);
+// One selector of a learning-rate group (learning_rate_groups.hpp): mixer,
+// backbone, all, or a glob in which * matches any run of characters.
+bool parameter_matches_selector(const std::string& parameter_name, const std::string& selector);
 
-// Stable order: the named-parameter map is ordered, and Adam must see the same
-// sequence on a resumed run.
-std::vector<std::string> trainable_parameter_names(const NamedParameters& parameters, bool cotraining);
+struct GroupedParameterName {
+  std::string parameter_name;
+  std::size_t group_index = 0;
+};
+
+// The trainable parameters and the group each belongs to, in the named-parameter
+// map's order: Adam and the clipping norm must see the same sequence on a
+// resumed run, and keeping the map order keeps the norm's rounding what it was
+// before groups existed. The first group whose selectors match a name owns it.
+// Throws std::invalid_argument for a selector that matches no parameter at all
+// (a typo would otherwise freeze what it meant to train), a group left with no
+// parameter, or no trainable parameter.
+std::vector<GroupedParameterName> assign_parameter_groups(const NamedParameters& parameters,
+                                                          const std::vector<ParameterGroupSelection>& groups);
 
 }  // namespace mixbench

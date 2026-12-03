@@ -8,6 +8,7 @@
 
 #include <mlx/mlx.h>
 
+#include "mixbench/learning_rate_groups.hpp"
 #include "mixbench/matmul_precision.hpp"
 #include "mixbench/method_sections.hpp"
 
@@ -59,6 +60,9 @@ struct TrainingRunConfig {
   float embedding_dropout = 0;
   float residual_dropout = 0;
   float attention_dropout = 0;
+  // Issue #26. Optional key `learning_rate_groups`; without it, the groups
+  // `cotraining` implies (mixer, plus backbone at 1/30 under co-training).
+  std::vector<ScaledLearningRateGroup> learning_rate_groups;
 };
 
 struct EvaluationConfig {

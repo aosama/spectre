@@ -10,6 +10,8 @@
 
 #include <yaml-cpp/yaml.h>
 
+#include "yaml_fields.hpp"
+
 
 namespace mixbench {
 
@@ -22,7 +24,7 @@ constexpr std::array<std::string_view, 10> kTopLevelKeys = {
 constexpr std::array<std::string_view, 2> kComputeKeys = {"device", "matmul_precision"};
 constexpr std::array<std::string_view, 2> kGpt2Keys = {"head_count", "weights_path"};
 constexpr std::array<std::string_view, 1> kDataKeys = {"tokens_path"};
-constexpr std::array<std::string_view, 21> kTrainingKeys = {
+constexpr std::array<std::string_view, 22> kTrainingKeys = {
     "mixer",
     "cotraining",
     "resume",
@@ -43,7 +45,8 @@ constexpr std::array<std::string_view, 21> kTrainingKeys = {
     "run_name",
     "embedding_dropout",
     "residual_dropout",
-    "attention_dropout"};
+    "attention_dropout",
+    "learning_rate_groups"};
 constexpr std::array<std::string_view, 4> kEvalKeys = {"mixer", "split", "micro_batch", "checkpoint_path"};
 constexpr std::array<std::string_view, 8> kScalingKeys = {"sequence_lengths", "batch_size",  "d_model",
                                                           "head_count",       "warmup_runs", "timed_runs",
@@ -269,6 +272,10 @@ TrainingRunConfig read_training(const YAML::Node& section) {
   training.embedding_dropout = read_dropout(section, "embedding_dropout");
   training.residual_dropout = read_dropout(section, "residual_dropout");
   training.attention_dropout = read_dropout(section, "attention_dropout");
+  // Issue #26: without the key, the groups `cotraining` always implied.
+  training.learning_rate_groups = section["learning_rate_groups"]
+                                      ? yaml_fields::read_scaled_learning_rate_groups(section["learning_rate_groups"])
+                                      : default_scaled_learning_rate_groups(training.cotraining);
   validate_training_ranges(training);
   return training;
 }

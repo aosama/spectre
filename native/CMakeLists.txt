@@ -258,7 +258,14 @@ target_link_libraries(mixbench_tokenize PRIVATE mixbench_corpus mixbench_warning
 target_sources(mixbench_core PRIVATE
   src/eval/logit_divergence.cpp
   src/train/training_batches.cpp
-  src/train/training_stop_signals.cpp)
+  src/train/training_stop_signals.cpp
+  src/train/learning_rate_groups.cpp
+  src/train/gradient_accumulation.cpp
+  src/train/grouped_adamw.cpp
+  src/config/yaml_fields.cpp)
 target_sources(mixbench_unit_tests PRIVATE
   tests/unit/test_logit_divergence.cpp
-  tests/unit/test_training_batches.cpp)
+  tests/unit/test_training_batches.cpp
+  tests/unit/test_parameter_roles.cpp
+  tests/unit/test_grouped_adamw.cpp
+  tests/unit/test_learning_rate_groups.cpp)

@@ -7,6 +7,7 @@
 #include "mixbench/checkpoint.hpp"
 #include "mixbench/experiment_config.hpp"
 #include "mixbench/gpt2_model.hpp"
+#include "mixbench/learning_rate_groups.hpp"
 #include "mixbench/progress_reporter.hpp"
 
 namespace mixbench {
@@ -14,7 +15,8 @@ namespace mixbench {
 struct OptimizerStepRequest {
   Gpt2ModelSpec spec;
   Gpt2ForwardOptions forward_options;
-  bool cotraining = false;
+  // Which tensors train and at what multiple of learning_rate; mixer only by default.
+  std::vector<ScaledLearningRateGroup> learning_rate_groups = default_scaled_learning_rate_groups(false);
   float learning_rate = 0;
   float weight_decay = 0;
   float gradient_clip_norm = 1;
