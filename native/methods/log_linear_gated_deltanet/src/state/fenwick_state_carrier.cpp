@@ -7,6 +7,7 @@
 
 #include "mixbench/log_linear_gated_deltanet/fenwick_cascade.hpp"
 #include "mixbench/log_linear_gated_deltanet/fenwick_levels.hpp"
+#include "mixbench/unstacked_axis.hpp"
 
 namespace mx = mlx::core;
 
@@ -41,13 +42,11 @@ int require_matching_shapes(const ChunkStateTerms& terms, const mx::array& level
   return carried_level_count;
 }
 
-// (B, H, n, ...) -> n tensors (B, H, ...), split once so the loop adds one slice node per chunk.
+// (B, H, n, ...) -> n tensors (B, H, ...). Not mx::split(chunked, n, 2): its n Slice nodes make the
+// backward pass O(n^2) in the chunk count (unstacked_axis.hpp has the MLX detail). The per-chunk
+// slices of the level stack below are fine: they cut an O(log n) stack, not an n-long tensor.
 std::vector<mx::array> per_chunk(const mx::array& chunked, mx::StreamOrDevice stream) {
-  std::vector<mx::array> chunk_slices = mx::split(chunked, chunked.shape(2), 2, stream);
-  for (mx::array& chunk_slice : chunk_slices) {
-    chunk_slice = mx::squeeze(chunk_slice, 2, stream);
-  }
-  return chunk_slices;
+  return mixbench::unstack_along_axis(chunked, 2, stream);
 }
 
 // Levels 1..M of the stack, (B, H, M, d_k, d_v).

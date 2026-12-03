@@ -2,6 +2,7 @@
 #include <vector>
 
 #include "mixbench/gated_deltanet/inter_chunk_state_carrier.hpp"
+#include "mixbench/unstacked_axis.hpp"
 
 namespace mx = mlx::core;
 
@@ -22,14 +23,11 @@ void require_matching_terms(const ChunkStateTerms& terms) {
   }
 }
 
-// (B, H, n, ...) -> n tensors (B, H, ...), split once so the loop below adds one slice node per
-// chunk instead of re-slicing the whole tensor every step.
+// (B, H, n, ...) -> n tensors (B, H, ...). Not mx::split(chunked, n, 2): its n Slice nodes make the
+// backward pass O(n^2) in the chunk count (unstacked_axis.hpp has the MLX detail); that alone made
+// this linear-time carrier slower than softmax attention at 64k tokens.
 std::vector<mx::array> per_chunk(const mx::array& chunked, mx::StreamOrDevice stream) {
-  std::vector<mx::array> chunk_slices = mx::split(chunked, chunked.shape(2), 2, stream);
-  for (mx::array& chunk_slice : chunk_slices) {
-    chunk_slice = mx::squeeze(chunk_slice, 2, stream);
-  }
-  return chunk_slices;
+  return unstack_along_axis(chunked, 2, stream);
 }
 
 }  // namespace

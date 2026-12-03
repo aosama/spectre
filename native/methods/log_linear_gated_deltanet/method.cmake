@@ -36,6 +36,8 @@ list(APPEND MIXBENCH_UNIT_TEST_SOURCES
   ${CMAKE_CURRENT_LIST_DIR}/tests/unit/test_log_linear_gated_delta_recipes.cpp)
 list(APPEND MIXBENCH_COMPONENT_TEST_SOURCES
   ${CMAKE_CURRENT_LIST_DIR}/tests/component/test_log_linear_gated_delta_gradients.cpp)
+list(APPEND MIXBENCH_PERFORMANCE_TEST_SOURCES
+  ${CMAKE_CURRENT_LIST_DIR}/tests/performance/test_fenwick_state_carrier_scaling.cpp)
 
 # Turns a converted E2 checkpoint into E3's starting point (gated_delta_checkpoint_lift.hpp).
 # mixbench_core is defined after the methods are included; CMake resolves the name at generation.
