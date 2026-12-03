@@ -183,9 +183,42 @@ methods:
 
 Outputs go to the section's `output_directory`: `induction.csv`, `mqar.csv`, `position_loss.csv`, `probes.md`. Sequences are a pure function of the seed (a fixed splitmix64 generator, not `std::uniform_int_distribution`), so a seed names the same sequences on every machine. An optional `probes.context_length` (default 1024, GPT-2 small) is checked at load: an induction repeat length L with 2L + 1 above it, or an MQAR pair count D with 1 + 2D + 2·min(D, max_queries) above it, is rejected before any probe runs.
 
+## Text generation (`mixbench_generate`)
+
+Perplexity is one number per model. `mixbench_generate --config <file.yaml>` shows what the number means: every listed model continues the same prompts, and the texts go side by side into one Markdown file (and to stdout), the prompt in bold, then each model's continuation as a quote, in config order. Progress, elapsed time and ETA print every 5 s.
+
+```yaml
+compute: {device: cpu}
+gpt2: {head_count: 12, weights_path: weights/gpt2-small.safetensors}
+generation:
+  vocabulary_path: weights/gpt2-tokenizer/vocab.json
+  merges_path: weights/gpt2-tokenizer/merges.txt
+  prompts: ["The largest planet in the solar system is"]
+  max_new_tokens: 60                # optional, default 60
+  sampling: {strategy: greedy}      # or {strategy: top_k, temperature: 0.8, top_k: 40}
+  seed: 1                           # optional, default 1; only top_k uses it
+  output_path: runs/generate/example.md
+  models:
+    - {name: GPT-2 original, mixer: softmax, checkpoint_path: ""}
+    - name: Hedgehog w64 after stage A
+      mixer: hedgehog
+      checkpoint_path: checkpoints/e1-hedgehog-w64-stage-a-early.stage-A.safetensors
+      methods:                      # optional; replaces the top-level methods.<name> for this model
+        hedgehog: {window_size: 64, feature_map_init: kaiming, window_gate_initial_value: 0.1}
+```
+
+- **Models** are built exactly as `mixbench_eval` builds them: `checkpoint_path: ""` transplants the Hugging Face weights to the mixer, and a path loads the checkpoint's tensors as saved (a trainer `.best`/`.latest` file or a distillation `.stage-<name>`/`.latest` file). A checkpoint holds tensors, not settings, so give each model the `methods` settings of the recipe that trained it. A section the model's own `methods` block names replaces the top-level one of that name; the rest come from the top-level `methods` section. Model names must be unique, because they are the report's headings.
+- **Decoding** recomputes the full forward over the whole context at every step and reads the last position's logits. That is correct for every causal mixer with no per-mixer decode code, so a bug in a recurrent decode path can never be mistaken for a bad conversion. The cost does not matter at GPT-2's 1024 positions. A continuation stops after `max_new_tokens`, or when prompt plus continuation fill the 1024 positions (the report notes it).
+- **Sampling** runs on the host. `greedy` takes the largest logit, and the lowest token id wins a tie. `top_k` draws from the k largest logits with weights `exp((logit − max) / temperature)`, from a splitmix64 stream, so a seed gives the same draws on every machine; `top_k: 1` is greedy. Each prompt gets its own seed from `(seed, prompt index)`, and every model uses the same one, so with equal logits two models draw the same tokens.
+- **Decoding tokens to text** uses `Gpt2Detokenizer` (`src/data/gpt2_detokenizer.cpp`), the inverse of the BPE encoder: it maps each symbol's byte-alphabet characters back to bytes. A cut-off multi-byte character shows as U+FFFD, and Markdown characters in model text are backslash-escaped so `<|endoftext|>` shows as written.
+
+`configs/generate-compare.yaml` (CPU, greedy, 60 tokens, 4 prompts) compares GPT-2, the fine-tuned softmax control, the zero-shot 64-token window, Hedgehog w64 after stage A and after stage B, and Gated DeltaNet after stage A. Its output is `runs/generate/compare-2026-12-03.md`.
+
+Tests: `ctest --test-dir build/dev-local -R "Generation|Detokenizer|Utf8Repair|NextTokenSampler|TextGeneration|Gpt2GreedyGolden" -E "/gpu$"`. `Gpt2GreedyGolden` runs the real GPT-2 small on the CPU in float32 and checks 20 recorded greedy tokens for "I enjoy walking with my cute dog". The text matches the greedy GPT-2 output in Hugging Face's "How to generate text" guide. The test skips when the `weights/` links are missing.
+
 ## Configuration
 
-Executables take exactly one `--config <file.yaml>` argument; there are no behavior-changing environment variables. A config file is a set of top-level sections (`compute`, `gpt2`, `data`, `methods`, `training`, `eval`, `leakage`, `scaling`, `tokenize`, `probes`, `distillation`), and each is parsed by its own loader, which rejects unknown keys and invalid values. `training.mixer` and `eval.mixer` name a registered mixer (`softmax`, `spectre`, `sliding_window`, `caracal`, `layered`, `hedgehog`, `gated_delta`, `log_linear_gated_delta`). Each method's own settings live under `methods.<name>` and only that method reads them:
+Executables take exactly one `--config <file.yaml>` argument; there are no behavior-changing environment variables. A config file is a set of top-level sections (`compute`, `gpt2`, `data`, `methods`, `training`, `eval`, `leakage`, `scaling`, `gpu_profile`, `tokenize`, `probes`, `distillation`, `generation`), and each is parsed by its own loader, which rejects unknown keys and invalid values. `training.mixer` and `eval.mixer` name a registered mixer (`softmax`, `spectre`, `sliding_window`, `caracal`, `layered`, `hedgehog`, `gated_delta`, `log_linear_gated_delta`). Each method's own settings live under `methods.<name>` and only that method reads them:
 
 ```yaml
 methods:
@@ -247,7 +280,8 @@ Shared bench code, namespace `mixbench`, headers in `include/mixbench/`:
 - `src/eval/`: perplexity, the leakage probe and the closeness probes (induction, MQAR, per-position loss, suite runner).
 - `src/reporting/`: progress, elapsed and ETA lines, written under one lock.
 - `src/cli/`: the `--config` parser.
-- `apps/`: `mixbench_train`, `mixbench_eval`, `mixbench_leakage`, `mixbench_scaling`, `mixbench_tokenize` and `mixbench_probes`.
+- `src/generate/`: text generation (next-token sampling, the decoding loop, model loading and the `mixbench_generate` run); its Markdown writer is `src/reporting/generation_report.cpp`.
+- `apps/`: `mixbench_train`, `mixbench_eval`, `mixbench_leakage`, `mixbench_scaling`, `mixbench_tokenize`, `mixbench_probes`, `mixbench_distill` and `mixbench_generate`.
 - `tests/`: unit, component, acceptance, fixtures and support.
 
 Methods, one folder each:

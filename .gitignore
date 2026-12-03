@@ -15,6 +15,7 @@ weights/
 # directories, so the bare root paths are listed too, or the links show up as untracked files.
 /weights
 /data
+/checkpoints
 data/wikitext-2-raw-v1/
 
 # Claude Code agent worktrees: temporary checkouts, merged to main and removed when done.

@@ -11,6 +11,7 @@
 #include <yaml-cpp/yaml.h>
 
 #include "distillation_section.hpp"
+#include "generation_section.hpp"
 #include "probe_section.hpp"
 #include "yaml_fields.hpp"
 
@@ -19,9 +20,9 @@ namespace mixbench {
 
 namespace {
 
-constexpr std::array<std::string_view, 12> kTopLevelKeys = {
-    "compute", "gpt2",    "data",     "methods",     "training", "eval",
-    "leakage", "scaling", "gpu_profile", "tokenize", "probes",  "distillation"};
+constexpr std::array<std::string_view, 13> kTopLevelKeys = {
+    "compute", "gpt2",        "data",     "methods", "training",     "eval",      "leakage",
+    "scaling", "gpu_profile", "tokenize", "probes",  "distillation", "generation"};
 
 constexpr std::array<std::string_view, 2> kComputeKeys = {"device", "matmul_precision"};
 constexpr std::array<std::string_view, 2> kGpt2Keys = {"head_count", "weights_path"};
@@ -178,15 +179,7 @@ std::string read_mixer_name(const YAML::Node& section, const char* section_name)
 
 // Each `methods.<name>` mapping is kept as YAML text for its method to parse.
 MethodSections read_method_sections(const YAML::Node& document) {
-  const YAML::Node methods_section = require_mapping(document, "methods");
-  MethodSections method_sections;
-  for (const auto& name_and_section : methods_section) {
-    if (!name_and_section.first.IsScalar() || !name_and_section.second.IsMap()) {
-      throw std::invalid_argument("each entry under methods must be a name mapped to that method's settings");
-    }
-    method_sections.emplace(name_and_section.first.Scalar(), YAML::Dump(name_and_section.second));
-  }
-  return method_sections;
+  return yaml_fields::read_method_sections(require_mapping(document, "methods"), "methods");
 }
 
 ComputeDeviceKind read_device(const YAML::Node& compute_section) {
@@ -557,6 +550,10 @@ ExperimentConfig parse_experiment_config(const std::string& yaml_text) {
   if (document["distillation"]) {
     experiment.distillation = read_distillation_section(require_mapping(document, "distillation"));
   }
+  // The text-generation comparison; its reader lives in generation_section.cpp.
+  if (document["generation"]) {
+    experiment.generation = read_generation_section(require_mapping(document, "generation"));
+  }
   return experiment;
 }
 
@@ -612,6 +609,10 @@ const ProbeSuiteConfig& require_probes(const ExperimentConfig& experiment) {
 
 const DistillationConfig& require_distillation(const ExperimentConfig& experiment) {
   return require_section(experiment.distillation, "distillation");
+}
+
+const GenerationConfig& require_generation(const ExperimentConfig& experiment) {
+  return require_section(experiment.generation, "generation");
 }
 
 const LeakageProbeConfig& require_leakage(const ExperimentConfig& experiment) {

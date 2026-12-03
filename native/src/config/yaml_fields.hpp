@@ -16,6 +16,7 @@
 #include <yaml-cpp/yaml.h>
 
 #include "mixbench/learning_rate_groups.hpp"
+#include "mixbench/method_sections.hpp"
 
 namespace mixbench::yaml_fields {
 
@@ -48,6 +49,11 @@ std::vector<int> read_positive_int_list(const YAML::Node& section, const std::st
 // A non-empty list of non-empty strings.
 std::vector<std::string> read_text_list(const YAML::Node& section, const std::string& section_name,
                                         const char* key_name);
+
+// A `methods` mapping: each child is a method name mapped to its settings, kept as YAML text for the
+// method to parse (method_sections.hpp). Shared by the top-level `methods` section and the per-model
+// `methods` blocks of the `generation` section, so both follow one rule.
+MethodSections read_method_sections(const YAML::Node& methods_node, const std::string& section_name);
 
 // A group's optional `weight_decay` override, >= 0.
 std::optional<double> read_optional_weight_decay(const YAML::Node& group_node, const std::string& section_name);

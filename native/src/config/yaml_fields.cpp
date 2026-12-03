@@ -153,6 +153,21 @@ std::vector<std::string> read_text_list(const YAML::Node& section, const std::st
   return entries;
 }
 
+MethodSections read_method_sections(const YAML::Node& methods_node, const std::string& section_name) {
+  if (!methods_node.IsMap()) {
+    throw std::invalid_argument(section_name + " must be a mapping of method names to settings");
+  }
+  MethodSections method_sections;
+  for (const auto& name_and_section : methods_node) {
+    if (!name_and_section.first.IsScalar() || !name_and_section.second.IsMap()) {
+      throw std::invalid_argument("each entry under " + section_name +
+                                  " must be a name mapped to that method's settings");
+    }
+    method_sections.emplace(name_and_section.first.Scalar(), YAML::Dump(name_and_section.second));
+  }
+  return method_sections;
+}
+
 std::optional<double> read_optional_weight_decay(const YAML::Node& group_node, const std::string& section_name) {
   if (!group_node["weight_decay"]) {
     return std::nullopt;

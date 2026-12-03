@@ -9,6 +9,7 @@
 #include <mlx/mlx.h>
 
 #include "mixbench/distillation_config.hpp"
+#include "mixbench/generation_config.hpp"
 #include "mixbench/learning_rate_groups.hpp"
 #include "mixbench/matmul_precision.hpp"
 #include "mixbench/method_sections.hpp"
@@ -159,6 +160,8 @@ struct ExperimentConfig {
   std::optional<ProbeSuiteConfig> probes;
   // Issue #26: the `distillation` section, read by mixbench_distill.
   std::optional<DistillationConfig> distillation;
+  // The `generation` section, read by mixbench_generate (generation_config.hpp).
+  std::optional<GenerationConfig> generation;
 };
 
 // Throws std::invalid_argument for an unknown key, a missing required key, or a
@@ -182,5 +185,6 @@ const GpuProfileConfig& require_gpu_profile(const ExperimentConfig& experiment);
 const WikiTextTokenizeConfig& require_tokenize(const ExperimentConfig& experiment);
 const ProbeSuiteConfig& require_probes(const ExperimentConfig& experiment);
 const DistillationConfig& require_distillation(const ExperimentConfig& experiment);
+const GenerationConfig& require_generation(const ExperimentConfig& experiment);
 
 }  // namespace mixbench
