@@ -43,6 +43,20 @@ TEST(LearningRateGroupsConfig, should_read_explicit_groups_in_order) {
   EXPECT_EQ(groups[0].selection.selectors, (std::vector<std::string>{"blocks.*.mixer.feature_map_*"}));
   EXPECT_DOUBLE_EQ(groups[0].learning_rate_scale, 10.0);
   EXPECT_EQ(groups[1].selection.selectors, (std::vector<std::string>{"mixer", "backbone"}));
+  EXPECT_FALSE(groups[0].weight_decay.has_value()) << "no override means the run's weight_decay";
+}
+
+TEST(LearningRateGroupsConfig, should_read_a_per_group_weight_decay_override_and_reject_a_negative_one) {
+  const std::string override_yaml =
+      "  learning_rate_groups:\n"
+      "    - {name: maps, select: [\"*_feature_map_weight\"], learning_rate_scale: 10, weight_decay: 0}\n"
+      "    - {name: rest, select: [mixer], learning_rate_scale: 1}\n";
+  const mixbench::ExperimentConfig experiment = mixbench::parse_experiment_config(training_yaml(false, override_yaml));
+  ASSERT_TRUE(parsed_training(experiment).learning_rate_groups[0].weight_decay.has_value());
+  EXPECT_EQ(*parsed_training(experiment).learning_rate_groups[0].weight_decay, 0.0);
+  const std::string negative =
+      "  learning_rate_groups:\n    - {name: a, select: [mixer], learning_rate_scale: 1, weight_decay: -0.1}\n";
+  EXPECT_THROW(mixbench::parse_experiment_config(training_yaml(false, negative)), std::invalid_argument);
 }
 
 TEST(LearningRateGroupsConfig, should_reject_empty_duplicate_unscaled_or_misspelled_groups) {

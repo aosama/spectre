@@ -14,9 +14,9 @@ constexpr double kBackboneLearningRateScale = 1.0 / 30.0;
 }  // namespace
 
 std::vector<ScaledLearningRateGroup> default_scaled_learning_rate_groups(bool cotraining) {
-  std::vector<ScaledLearningRateGroup> groups = {{ParameterGroupSelection{"mixer", {"mixer"}}, 1.0}};
+  std::vector<ScaledLearningRateGroup> groups = {{ParameterGroupSelection{"mixer", {"mixer"}}, 1.0, std::nullopt}};
   if (cotraining) {
-    groups.push_back({ParameterGroupSelection{"backbone", {"backbone"}}, kBackboneLearningRateScale});
+    groups.push_back({ParameterGroupSelection{"backbone", {"backbone"}}, kBackboneLearningRateScale, std::nullopt});
   }
   return groups;
 }

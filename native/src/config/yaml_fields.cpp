@@ -18,7 +18,7 @@ std::string scalar_text(const YAML::Node& key_node) {
                               scalar_text(key_node) + "'");
 }
 
-constexpr std::string_view kScaledGroupKeys[] = {"name", "select", "learning_rate_scale"};
+constexpr std::string_view kScaledGroupKeys[] = {"name", "select", "learning_rate_scale", "weight_decay"};
 
 }  // namespace
 
@@ -111,6 +111,17 @@ std::vector<std::string> read_text_list(const YAML::Node& section, const std::st
   return entries;
 }
 
+std::optional<double> read_optional_weight_decay(const YAML::Node& group_node, const std::string& section_name) {
+  if (!group_node["weight_decay"]) {
+    return std::nullopt;
+  }
+  const double weight_decay = read_double(group_node, section_name, "weight_decay");
+  if (!(weight_decay >= 0.0)) {
+    throw std::invalid_argument(section_name + " weight_decay must be >= 0");
+  }
+  return weight_decay;
+}
+
 ParameterGroupSelection read_group_selection(const YAML::Node& group_node, const std::string& section_name) {
   ParameterGroupSelection selection;
   selection.group_name = read_text(group_node, section_name, "name");
@@ -133,6 +144,7 @@ std::vector<ScaledLearningRateGroup> read_scaled_learning_rate_groups(const YAML
     ScaledLearningRateGroup group;
     group.selection = read_group_selection(group_node, section_name);
     group.learning_rate_scale = read_double(group_node, section_name, "learning_rate_scale");
+    group.weight_decay = read_optional_weight_decay(group_node, section_name);
     if (!(group.learning_rate_scale > 0.0) || !group_names.insert(group.selection.group_name).second) {
       throw std::invalid_argument("learning-rate group '" + group.selection.group_name +
                                   "' needs a unique name and a positive learning_rate_scale");

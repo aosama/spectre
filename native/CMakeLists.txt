@@ -262,10 +262,12 @@ target_sources(mixbench_core PRIVATE
   src/train/learning_rate_groups.cpp
   src/train/gradient_accumulation.cpp
   src/train/grouped_adamw.cpp
-  src/config/yaml_fields.cpp)
+  src/config/yaml_fields.cpp
+  src/model/mixer_comparison.cpp)
 target_sources(mixbench_unit_tests PRIVATE
   tests/unit/test_logit_divergence.cpp
   tests/unit/test_training_batches.cpp
   tests/unit/test_parameter_roles.cpp
   tests/unit/test_grouped_adamw.cpp
-  tests/unit/test_learning_rate_groups.cpp)
+  tests/unit/test_learning_rate_groups.cpp
+  tests/unit/test_mixer_comparison.cpp)

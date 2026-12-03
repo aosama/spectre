@@ -15,7 +15,7 @@ class GroupedAdamWTest : public support::DeviceTest {};
 
 }  // namespace
 
-TEST_P(GroupedAdamWTest, should_update_each_parameter_at_its_own_rate_and_leave_the_others_alone) {
+TEST_P(GroupedAdamWTest, should_update_each_parameter_at_its_own_rate_and_decay_and_leave_the_others_alone) {
   const mx::array mixer_weight = support::to_device_array({1.0f, -2.0f, 3.0f, 0.5f}, {2, 2}, GetParam());
   const mx::array backbone_weight = support::to_device_array({0.25f, 1.0f, -1.0f, 2.0f}, {2, 2}, GetParam());
   const mx::array frozen_weight = support::to_device_array({9.0f, 9.0f, 9.0f, 9.0f}, {2, 2}, GetParam());
@@ -27,7 +27,7 @@ TEST_P(GroupedAdamWTest, should_update_each_parameter_at_its_own_rate_and_leave_
   mixbench::GroupedAdamWStep step;
   step.trainable_names = {"blocks.0.mixer.w", "blocks.0.mlp.up_weight"};
   step.learning_rates = {1e-2f, 1e-4f};
-  step.weight_decay = 0.1f;
+  step.weight_decays = {0.1f, 0.0f};
   mixbench::apply_grouped_adamw(parameters, moments, {gradient, gradient}, step, GetParam());
 
   mixbench::AdamMoment mixer_moment = mixbench::zero_adam_moment(mixer_weight, GetParam());
@@ -35,7 +35,7 @@ TEST_P(GroupedAdamWTest, should_update_each_parameter_at_its_own_rate_and_leave_
   const mx::array expected_mixer =
       mixbench::adamw_update(mixer_weight, gradient, mixer_moment, 1, 1e-2f, 0.1f, {}, GetParam());
   const mx::array expected_backbone =
-      mixbench::adamw_update(backbone_weight, gradient, backbone_moment, 1, 1e-4f, 0.1f, {}, GetParam());
+      mixbench::adamw_update(backbone_weight, gradient, backbone_moment, 1, 1e-4f, 0.0f, {}, GetParam());
   EXPECT_EQ(support::to_host_floats(parameters.at("blocks.0.mixer.w")), support::to_host_floats(expected_mixer));
   EXPECT_EQ(support::to_host_floats(parameters.at("blocks.0.mlp.up_weight")),
             support::to_host_floats(expected_backbone));
@@ -49,6 +49,7 @@ TEST_P(GroupedAdamWTest, should_reject_mismatched_name_rate_and_gradient_counts)
   mixbench::GroupedAdamWStep step;
   step.trainable_names = {"blocks.0.mixer.w"};
   step.learning_rates = {};
+  step.weight_decays = {0.0f};
   EXPECT_THROW(mixbench::apply_grouped_adamw(parameters, moments, {mx::zeros({2}, mx::float32)}, step, GetParam()),
                std::invalid_argument);
 }

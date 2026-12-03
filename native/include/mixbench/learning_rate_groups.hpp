@@ -1,5 +1,6 @@
 #pragma once
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -24,9 +25,12 @@ struct ParameterGroupSelection {
 };
 
 // The cross-entropy trainer's form: a multiplier on the run's one schedule.
+// weight_decay, when set, replaces the run's decay for this group only: new
+// small tensors (feature maps, gate logits) are usually trained without decay.
 struct ScaledLearningRateGroup {
   ParameterGroupSelection selection;
   double learning_rate_scale = 1.0;
+  std::optional<double> weight_decay;
 };
 
 // What `training.cotraining` meant before groups existed, and still means when

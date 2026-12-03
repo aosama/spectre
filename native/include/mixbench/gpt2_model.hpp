@@ -1,6 +1,7 @@
 #pragma once
 
 #include <memory>
+#include <vector>
 
 #include <mlx/mlx.h>
 
@@ -26,6 +27,26 @@ struct Gpt2ModelSpec {
 mlx::core::array gpt2_logits(const Gpt2ModelSpec& spec, const NamedParameters& parameters,
                              const mlx::core::array& token_ids, const Gpt2ForwardOptions& options,
                              mlx::core::StreamOrDevice stream = {});
+
+// What one forward saw at every block's mixer (Issue #26, D1, the teacher tap):
+// the mixer's input, which is the block's ln_1 output, and its output before
+// the residual add. Index = layer. Distillation feeds the teacher's inputs to
+// the student's mixers (teacher forcing) and matches the outputs.
+struct Gpt2MixerTaps {
+  std::vector<mlx::core::array> mixer_inputs;
+  std::vector<mlx::core::array> mixer_outputs;
+};
+
+struct Gpt2TappedForward {
+  mlx::core::array logits;
+  Gpt2MixerTaps taps;
+};
+
+// gpt2_logits plus the taps; the logits are the same computation, so they are
+// bit-identical to gpt2_logits on the same inputs.
+Gpt2TappedForward gpt2_logits_with_mixer_taps(const Gpt2ModelSpec& spec, const NamedParameters& parameters,
+                                              const mlx::core::array& token_ids, const Gpt2ForwardOptions& options,
+                                              mlx::core::StreamOrDevice stream = {});
 
 // Mean next-token negative log likelihood. Sequence length must be at least 2.
 mlx::core::array language_model_mean_nll(const Gpt2ModelSpec& spec, const NamedParameters& parameters,

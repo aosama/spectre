@@ -8,6 +8,7 @@
 // onto this file is a mechanical follow-up left out to avoid colliding with
 // parallel edits to that file.
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -37,6 +38,9 @@ std::string read_optional_text(const YAML::Node& section, const std::string& sec
 // A non-empty list of non-empty strings.
 std::vector<std::string> read_text_list(const YAML::Node& section, const std::string& section_name,
                                         const char* key_name);
+
+// A group's optional `weight_decay` override, >= 0.
+std::optional<double> read_optional_weight_decay(const YAML::Node& group_node, const std::string& section_name);
 
 // `name` and `select` of one learning-rate group entry.
 ParameterGroupSelection read_group_selection(const YAML::Node& group_node, const std::string& section_name);

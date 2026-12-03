@@ -105,10 +105,10 @@ GroupedAdamWStep grouped_step(const NamedParameters& parameters, const Optimizer
   for (const GroupedParameterName& grouped :
        assign_parameter_groups(parameters, group_selections(request.learning_rate_groups))) {
     step.trainable_names.push_back(grouped.parameter_name);
-    const double scale = request.learning_rate_groups[grouped.group_index].learning_rate_scale;
-    step.learning_rates.push_back(request.learning_rate * static_cast<float>(scale));
+    const ScaledLearningRateGroup& group = request.learning_rate_groups[grouped.group_index];
+    step.learning_rates.push_back(request.learning_rate * static_cast<float>(group.learning_rate_scale));
+    step.weight_decays.push_back(group.weight_decay ? static_cast<float>(*group.weight_decay) : request.weight_decay);
   }
-  step.weight_decay = request.weight_decay;
   step.adam_step_index = request.adam_step_index;
   step.adam = request.adam;
   return step;
