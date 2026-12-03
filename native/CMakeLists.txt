@@ -91,6 +91,7 @@ set(MIXBENCH_METHOD_INCLUDE_DIRECTORIES "")
 set(MIXBENCH_UNIT_TEST_SOURCES "")
 set(MIXBENCH_COMPONENT_TEST_SOURCES "")
 set(MIXBENCH_PERFORMANCE_MEASUREMENT_TEST_SOURCES "")
+set(MIXBENCH_PERFORMANCE_TEST_SOURCES "")
 set(MIXBENCH_TEST_DEFINITIONS "")
 set(MIXBENCH_TEST_LIBRARIES "")
 include(methods/softmax_attention/method.cmake)
@@ -116,6 +117,7 @@ add_library(mixbench_core STATIC
   src/math/activations.cpp
   src/math/fft_length.cpp
   src/math/tiled_sequence.cpp
+  src/math/unstacked_axis.cpp
   src/math/affine.cpp
   src/params/parameter_initializers.cpp
   src/params/named_parameters.cpp
@@ -217,6 +219,7 @@ mixbench_add_test_suite(mixbench_unit_tests unit
   tests/unit/test_layered_mixer_factory.cpp
   tests/unit/test_method_section_yaml.cpp
   tests/unit/test_tiled_sequence.cpp
+  tests/unit/test_unstacked_axis.cpp
   tests/unit/test_checkpoint.cpp
   tests/unit/test_trainer.cpp
   tests/unit/test_leakage_probe.cpp
@@ -271,6 +274,14 @@ target_link_libraries(mixbench_acceptance_tests PRIVATE mixbench_corpus)
 mixbench_add_test_suite(mixbench_performance_measurement_tests performance-measurement
   ${MIXBENCH_PERFORMANCE_MEASUREMENT_TEST_SOURCES}
   ${MIXBENCH_BENCH_TEST_SOURCES})
+
+# Performance tests, unlike the measurements above, assert a threshold. They use only robust,
+# device-independent ones: a ratio between two sizes of the same CPU computation (for example, a
+# linear loop must not take more than 2.6x the time for twice the input), never an absolute time.
+# The presets' "acceptance|performance" exclusion covers the label, so run it explicitly:
+#   ctest --test-dir build/<preset> -L "^performance$" --output-on-failure -V
+mixbench_add_test_suite(mixbench_performance_tests performance
+  ${MIXBENCH_PERFORMANCE_TEST_SOURCES})
 
 add_executable(mixbench_train apps/mixbench_train.cpp)
 target_link_libraries(mixbench_train PRIVATE mixbench_core mixbench_warnings)

@@ -33,3 +33,5 @@ list(APPEND MIXBENCH_UNIT_TEST_SOURCES
   ${CMAKE_CURRENT_LIST_DIR}/tests/unit/test_gated_delta_recipes.cpp)
 list(APPEND MIXBENCH_COMPONENT_TEST_SOURCES
   ${CMAKE_CURRENT_LIST_DIR}/tests/component/test_gated_delta_gradients.cpp)
+list(APPEND MIXBENCH_PERFORMANCE_TEST_SOURCES
+  ${CMAKE_CURRENT_LIST_DIR}/tests/performance/test_single_state_carrier_scaling.cpp)
