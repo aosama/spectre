@@ -1,0 +1,52 @@
+# E4 (#4) early experiment: stage A only, 5M tokens, for the Caracal hybrid (MHF in 8 blocks,
+# 256-token sliding-window softmax in blocks 2, 5, 8, 11). Per-layer output matching after the
+# output projection, teacher-forced. The new tensors (pre-convolution, inner norm, gates) train at
+# 1e-3 -> 1e-4 as the #4 design suggests; transplanted projections at 1e-4 -> 1e-5. Compare its
+# validation perplexity and KL with E1 and E2's early runs and with the zero-shot windows; stop E4
+# if it does not clearly beat them (#4 design, "Early stop test").
+#
+# Run:  native/build/dev-local/mixbench_distill --config native/configs/distill-caracal-hybrid-stage-a-early.yaml
+compute:
+  device: gpu
+  matmul_precision: float32
+gpt2:
+  head_count: 12
+  weights_path: weights/gpt2-small.safetensors
+data:
+  tokens_path: data/wikitext103-gpt2-tokens.safetensors
+methods:
+  caracal:
+    convolution: blocked
+  sliding_window:
+    window_size: 256
+  layered:
+    layer_mixers: [caracal, caracal, sliding_window, caracal, caracal, sliding_window, caracal, caracal, sliding_window, caracal, caracal, sliding_window]
+distillation:
+  student:
+    mixer: layered
+  micro_batch: 8
+  accumulation_steps: 4
+  seed: 42
+  resume: false
+  checkpoint_directory: checkpoints
+  run_name: e4-caracal-hybrid-stage-a-early
+  save_every_steps: 25
+  wall_clock_budget_seconds: 3600
+  validation_block_count: 0
+  stages:
+    - name: A
+      enabled: true
+      objective: layer_output_matching
+      comparison_point: after_output_projection
+      budget_tokens: 5000000
+      warmup_steps: 50
+      weight_decay: 0.0
+      gradient_clip_norm: 1.0
+      log_every_steps: 10
+      validate_every_steps: 50
+      learning_rate_groups:
+        - name: new_tensors
+          select: ["blocks.*.mixer.pre_convolution_weight", "blocks.*.mixer.inner_norm_*", "blocks.*.mixer.gate_*"]
+          peak: 1.0e-3
+          floor: 1.0e-4
+        - {name: projections, select: [mixer], peak: 1.0e-4, floor: 1.0e-5}

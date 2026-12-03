@@ -1,0 +1,49 @@
+# E1 (#27) early experiment: stage A of distill-hedgehog-w64.yaml alone, on 5M tokens (153 steps).
+# The one-hour predictor from the #27 design: if the trained hybrid's validation perplexity and KL do
+# not clearly beat the zero-shot 64-token window (eval-window-64-zeroshot-gpu.yaml), stop before
+# spending about 8 hours on stages B and C. Same settings as the full recipe otherwise.
+#
+# Run:  native/build/dev-local/mixbench_distill --config native/configs/distill-hedgehog-w64-stage-a-early.yaml
+compute:
+  device: gpu
+  matmul_precision: float32
+gpt2:
+  head_count: 12
+  weights_path: weights/gpt2-small.safetensors
+data:
+  tokens_path: data/wikitext103-gpt2-tokens.safetensors
+methods:
+  hedgehog:
+    window_size: 64
+    feature_map_init: kaiming
+    window_gate_initial_value: 0.1
+distillation:
+  student:
+    mixer: hedgehog
+  micro_batch: 8
+  accumulation_steps: 4
+  seed: 42
+  resume: false
+  checkpoint_directory: checkpoints
+  run_name: e1-hedgehog-w64-stage-a-early
+  save_every_steps: 25
+  wall_clock_budget_seconds: 3600
+  validation_block_count: 0
+  stages:
+    - name: A
+      enabled: true
+      objective: layer_output_matching
+      comparison_point: before_output_projection
+      budget_tokens: 5000000
+      warmup_steps: 50
+      weight_decay: 0.0
+      gradient_clip_norm: 1.0
+      loss_scale: 1000
+      log_every_steps: 10
+      validate_every_steps: 50
+      learning_rate_groups:
+        - name: feature_maps
+          select: ["blocks.*.mixer.query_feature_map_weight", "blocks.*.mixer.key_feature_map_weight"]
+          peak: 1.0e-2
+          floor: 1.0e-2
+        - {name: window_gates, select: ["blocks.*.mixer.window_gate_logit"], peak: 1.0e-2, floor: 1.0e-2}
