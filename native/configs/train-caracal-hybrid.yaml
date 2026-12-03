@@ -1,0 +1,46 @@
+# E4 (#4): Caracal's Multi-Head Fourier (MHF) mixer in 8 of GPT-2 small's 12 blocks, softmax attention in
+# blocks 2, 5, 8 and 11 (the paper's "after every two MHF layers", our reading). Frozen-backbone recipe
+# of train-softmax-control.yaml: same data, steps, schedule, dropout, so the perplexity ratio against
+# the fine-tuned softmax control is like for like.
+#
+# TODO(E0.3, #25): blocks 2, 5, 8 and 11 become the 256-token sliding-window softmax mixer once that
+# lands. Until then they are full softmax, which is an upper bound on what the windowed layers can do,
+# so this hybrid's perplexity is optimistic; docs/deviations.md records it.
+#
+# Run:  native/build/dev-local/mixbench_train --config native/configs/train-caracal-hybrid.yaml
+compute:
+  device: gpu
+  matmul_precision: float32
+gpt2:
+  head_count: 12
+  weights_path: weights/gpt2-small.safetensors
+data:
+  tokens_path: data/wikitext2-gpt2-tokens.safetensors
+methods:
+  caracal:
+    d_model: 768
+    head_count: 12
+  layered:
+    layer_mixers: [caracal, caracal, softmax, caracal, caracal, softmax, caracal, caracal, softmax, caracal, caracal, softmax]
+training:
+  mixer: layered
+  cotraining: false
+  resume: false
+  micro_batch: 8
+  accumulation_steps: 4
+  max_epochs: 8
+  warmup_steps: 100
+  learning_rate_peak: 0.0003
+  learning_rate_floor: 0.00002
+  weight_decay: 0.05
+  gradient_clip_norm: 1.0
+  early_stop_patience: 2
+  wall_clock_budget_seconds: 21600
+  save_every_steps: 25
+  log_every_steps: 25
+  seed: 42
+  checkpoint_directory: checkpoints
+  run_name: caracal-hybrid-frozen
+  embedding_dropout: 0.1
+  residual_dropout: 0.1
+  attention_dropout: 0.0

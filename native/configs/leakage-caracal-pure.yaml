@@ -1,0 +1,21 @@
+# T4.1 leakage probe on the checkpoint written by train-caracal-pure.yaml (run_name caracal-pure-frozen).
+# A future-token change above 1e-4 fails. Caracal has no chunk boundary, so split_position 256 is
+# simply a quarter of the block. CPU: the probe is forward-only.
+compute:
+  device: cpu
+gpt2:
+  head_count: 12
+  weights_path: weights/gpt2-small.safetensors
+data:
+  tokens_path: data/wikitext2-gpt2-tokens.safetensors
+methods:
+  caracal:
+    d_model: 768
+    head_count: 12
+leakage:
+  mixer: caracal
+  split: test
+  block_count: 24
+  split_position: 256
+  prefix_lengths: [300, 600, 777]
+  checkpoint_path: checkpoints/caracal-pure-frozen.best.safetensors

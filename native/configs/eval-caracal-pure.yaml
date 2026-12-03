@@ -1,0 +1,18 @@
+# WikiText-2 test perplexity of the checkpoint written by train-caracal-pure.yaml.
+# Divide by the fine-tuned softmax control (train-softmax-control.yaml), not by the zero-shot 30.33.
+compute:
+  device: cpu
+gpt2:
+  head_count: 12
+  weights_path: weights/gpt2-small.safetensors
+data:
+  tokens_path: data/wikitext2-gpt2-tokens.safetensors
+methods:
+  caracal:
+    d_model: 768
+    head_count: 12
+eval:
+  mixer: caracal
+  split: test
+  micro_batch: 1
+  checkpoint_path: checkpoints/caracal-pure-frozen.best.safetensors

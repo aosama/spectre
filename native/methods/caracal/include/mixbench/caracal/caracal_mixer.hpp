@@ -1,0 +1,50 @@
+#pragma once
+
+#include <memory>
+
+#include <mlx/mlx.h>
+
+#include "mixbench/caracal/caracal_config.hpp"
+#include "mixbench/method_sections.hpp"
+#include "mixbench/token_mixer.hpp"
+
+namespace mixbench::caracal {
+
+// Caracal's Multi-Head Fourier layer (arXiv:2605.00292) as a TokenMixer.
+class CaracalMixer : public TokenMixer {
+ public:
+  // Throws std::invalid_argument for an invalid layer config.
+  explicit CaracalMixer(CaracalLayerConfig layer_config);
+
+  std::string name() const override;
+
+  // Warm start from the block's softmax attention. Value columns are c_attn
+  // [2 * d_model, 3 * d_model) and the output projection is c_proj as stored
+  // (in, out); both are copied exactly, biases included. Q and K are discarded.
+  // The pre-convolution, inner LayerNorm and gate stream start fresh (identity
+  // tap, (1, 0), small normals). This is not function-preserving: a Toeplitz
+  // kernel cannot express attention's 1/(t+1) average or content lookup.
+  // Throws std::invalid_argument when d_model or head_count differ from GPT-2's.
+  void transplant_block(NamedParameters& parameters, int layer_index, const Gpt2Architecture& architecture,
+                        mlx::core::StreamOrDevice stream) const override;
+
+  // Applies GPT-2's residual dropout to the layer output, exactly as the softmax
+  // mixer does, so a comparison under one dropout recipe stays like for like.
+  mlx::core::array mix(const NamedParameters& parameters, int layer_index, const Gpt2Architecture& architecture,
+                       const mlx::core::array& normalized_hidden, const Gpt2ForwardOptions& options,
+                       mlx::core::StreamOrDevice stream) const override;
+
+  bool supports_attention_dropout() const override;
+  bool claims_causality() const override;
+
+  const CaracalLayerConfig& layer_config() const;
+
+ private:
+  CaracalLayerConfig layer_config_;
+};
+
+// Registry factory: parses `methods.caracal`. Throws std::invalid_argument when
+// the section is missing or invalid.
+std::shared_ptr<const TokenMixer> make_caracal_mixer(const MethodSections& method_sections);
+
+}  // namespace mixbench::caracal

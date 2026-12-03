@@ -1,0 +1,20 @@
+# WikiText-2 test perplexity of the checkpoint written by train-caracal-hybrid.yaml.
+# Keep layer_mixers identical to the training recipe, or the checkpoint will not load.
+compute:
+  device: cpu
+gpt2:
+  head_count: 12
+  weights_path: weights/gpt2-small.safetensors
+data:
+  tokens_path: data/wikitext2-gpt2-tokens.safetensors
+methods:
+  caracal:
+    d_model: 768
+    head_count: 12
+  layered:
+    layer_mixers: [caracal, caracal, softmax, caracal, caracal, softmax, caracal, caracal, softmax, caracal, caracal, softmax]
+eval:
+  mixer: layered
+  split: test
+  micro_batch: 1
+  checkpoint_path: checkpoints/caracal-hybrid-frozen.best.safetensors

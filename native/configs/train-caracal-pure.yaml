@@ -1,0 +1,39 @@
+# E4 (#4) ablation: Multi-Head Fourier mixer in all 12 blocks, no attention anywhere. Same
+# frozen-backbone recipe as train-softmax-control.yaml and train-caracal-hybrid.yaml. Expected to land
+# near SPECTRE's level (about 40-55 perplexity); the hybrid shows how much the windowed layers add.
+#
+# Run:  native/build/dev-local/mixbench_train --config native/configs/train-caracal-pure.yaml
+compute:
+  device: gpu
+  matmul_precision: float32
+gpt2:
+  head_count: 12
+  weights_path: weights/gpt2-small.safetensors
+data:
+  tokens_path: data/wikitext2-gpt2-tokens.safetensors
+methods:
+  caracal:
+    d_model: 768
+    head_count: 12
+training:
+  mixer: caracal
+  cotraining: false
+  resume: false
+  micro_batch: 8
+  accumulation_steps: 4
+  max_epochs: 8
+  warmup_steps: 100
+  learning_rate_peak: 0.0003
+  learning_rate_floor: 0.00002
+  weight_decay: 0.05
+  gradient_clip_norm: 1.0
+  early_stop_patience: 2
+  wall_clock_budget_seconds: 21600
+  save_every_steps: 25
+  log_every_steps: 25
+  seed: 42
+  checkpoint_directory: checkpoints
+  run_name: caracal-pure-frozen
+  embedding_dropout: 0.1
+  residual_dropout: 0.1
+  attention_dropout: 0.0

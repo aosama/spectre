@@ -1,0 +1,22 @@
+# T4.1 leakage probe on the checkpoint written by train-caracal-hybrid.yaml (run_name caracal-hybrid-frozen).
+# Keep layer_mixers identical to the training recipe, or the checkpoint will not load.
+compute:
+  device: cpu
+gpt2:
+  head_count: 12
+  weights_path: weights/gpt2-small.safetensors
+data:
+  tokens_path: data/wikitext2-gpt2-tokens.safetensors
+methods:
+  caracal:
+    d_model: 768
+    head_count: 12
+  layered:
+    layer_mixers: [caracal, caracal, softmax, caracal, caracal, softmax, caracal, caracal, softmax, caracal, caracal, softmax]
+leakage:
+  mixer: layered
+  split: test
+  block_count: 24
+  split_position: 256
+  prefix_lengths: [300, 600, 777]
+  checkpoint_path: checkpoints/caracal-hybrid-frozen.best.safetensors

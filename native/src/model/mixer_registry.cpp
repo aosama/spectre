@@ -2,6 +2,8 @@
 
 #include <stdexcept>
 
+#include "mixbench/caracal/caracal_mixer.hpp"
+#include "mixbench/layered_mixer.hpp"
 #include "mixbench/softmax_attention/softmax_attention.hpp"
 #include "mixbench/spectre/spectre_mixer.hpp"
 
@@ -21,6 +23,8 @@ struct RegisteredMixer {
 constexpr RegisteredMixer kRegisteredMixers[] = {
     {"softmax", &softmax_attention::make_softmax_attention_mixer},
     {"spectre", &spectre::make_spectre_mixer},
+    {"caracal", &caracal::make_caracal_mixer},
+    {"layered", &make_layered_mixer},
 };
 
 std::string registered_names_text() {
