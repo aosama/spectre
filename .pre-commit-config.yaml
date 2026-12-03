@@ -19,13 +19,13 @@ repos:
   - repo: local
     hooks:
       # Developer home paths in committed text leak personal details into a public repo.
-      # `you` is the placeholder used in documentation examples; run logs are historical.
+      # `you` is the placeholder used in documentation examples. Run logs are checked
+      # too: tracebacks carry home paths, and two logs once leaked one into the public repo.
       - id: no-developer-home-paths
         name: no developer home paths in committed files
         language: pygrep
         entry: '/Users/(?!you/)[A-Za-z0-9._-]+/|/home/(?!you/)[a-z][a-z0-9_-]*/'
         types: [text]
-        exclude: '^runs/'
 
       # Configure + build + ctest on every device (CPU and GPU), via the CMake `dev` workflow preset.
       - id: native-build-and-tests
