@@ -11,6 +11,10 @@ native/build/
 CMakeUserPresets.json
 data/wikitext2-gpt2-tokens.safetensors
 weights/
+# Agent worktrees link weights and data as symlinks; a trailing-slash pattern matches only
+# directories, so the bare root paths are listed too, or the links show up as untracked files.
+/weights
+/data
 data/wikitext-2-raw-v1/
 
 # Claude Code agent worktrees: temporary checkouts, merged to main and removed when done.
