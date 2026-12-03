@@ -152,7 +152,7 @@ The corpus is pinned by the SHA-256 of each split's little-endian int32 bytes, t
 
 ## Configuration
 
-Executables take exactly one `--config <file.yaml>` argument; there are no behavior-changing environment variables. A config file is a set of top-level sections (`compute`, `gpt2`, `data`, `methods`, `training`, `eval`, `leakage`, `scaling`, `tokenize`), and each is parsed by its own loader, which rejects unknown keys and invalid values. `training.mixer` and `eval.mixer` name a registered mixer (`softmax`, `spectre`). Each method's own settings live under `methods.<name>` and only that method reads them:
+Executables take exactly one `--config <file.yaml>` argument; there are no behavior-changing environment variables. A config file is a set of top-level sections (`compute`, `gpt2`, `data`, `methods`, `training`, `eval`, `leakage`, `scaling`, `tokenize`), and each is parsed by its own loader, which rejects unknown keys and invalid values. `training.mixer` and `eval.mixer` name a registered mixer (`softmax`, `spectre`, `caracal`, `layered`). Each method's own settings live under `methods.<name>` and only that method reads them:
 
 ```yaml
 methods:
@@ -165,6 +165,23 @@ methods:
     gate_pooling: causal_prefix_mean   # default; whole_window_legacy reproduces the leaking R5 gate
     chunk0_initialization: false       # R11; needs causal_chunk_count >= 2
 ```
+
+## Caracal (Multi-Head Fourier) and the layered mixer
+
+`caracal` (arXiv:2605.00292, Issue #4) is the Multi-Head Fourier mixer: depthwise causal pre-convolution (3 taps), LayerNorm, a value stream, a gate stream that becomes a full-length per-channel kernel, an FFT causal convolution at length `next_power_of_two(2L - 1)`, and an output Linear. Its settings are `methods.caracal.d_model`, `head_count` and optionally `gate_init_stddev` (default 0.02). The transplant copies GPT-2's V slice and output projection and discards Q and K; everything else starts fresh, so it is not function-preserving. The tests check it against a plain-C++ O(L^2) double oracle at L = 1, 2, 7, 8, 1023, 1024, check that an FFT of length L or 2L - 2 does mismatch it, and gate all ten parameter tensors with finite differences.
+
+`layered` builds a hybrid by block: `methods.layered.layer_mixers` lists exactly 12 registered mixer names, one per GPT-2 block, and each named method reads its own `methods.<name>` section:
+
+```yaml
+methods:
+  caracal: { d_model: 768, head_count: 12 }
+  layered:
+    layer_mixers: [caracal, caracal, softmax, caracal, caracal, softmax, caracal, caracal, softmax, caracal, caracal, softmax]
+training:
+  mixer: layered
+```
+
+Recipes: `train-caracal-hybrid.yaml` (softmax in blocks 2, 5, 8, 11; these become 256-token windows once E0.3 lands), `train-caracal-pure.yaml`, and matching `leakage-caracal-*.yaml` and `eval-caracal-*.yaml`.
 
 ## Adding a method
 
@@ -195,4 +212,5 @@ Shared bench code, namespace `mixbench`, headers in `include/mixbench/`:
 
 Methods, one folder each:
 - `methods/softmax_attention/`: the GPT-2 baseline mixer.
+- `methods/caracal/`: the Multi-Head Fourier mixer (`src/layer/`, `src/mixing/`, `src/config/`, `src/mixer/`), with its double-precision oracle and tests. `src/model/layered_mixer.cpp` is the per-block composite.
 - `methods/spectre/`: chunk layout, causal query pools and convolution (`src/mixing/`), modReLU, the v1 gate and R11 initialization (`src/gate/`), the layer (`src/layer/`), ring-buffer decode (`src/decode/`), the layer config (`src/config/`), and the `TokenMixer` adapter (`src/mixer/`). It has its own tests, oracles, fixtures and a diagnostics probe. Generated artifacts (`build/`, `checkpoints/`, `data/wikitext2-gpt2-tokens.safetensors`) are git-ignored.
