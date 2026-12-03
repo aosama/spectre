@@ -59,4 +59,4 @@ distillation:
       log_every_steps: 5
       learning_rate_groups:
         - {name: mixer, select: [mixer], peak: 1.0e-4, floor: 1.0e-5}
-        - {name: backbone, select: [backbone], peak: 1.0e-5, floor: 1.0e-6}
+        - {name: backbone, select: [backbone], peak: 1.0e-5, floor: 1.0e-5}   # flat, Issue #26

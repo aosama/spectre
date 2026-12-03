@@ -138,6 +138,24 @@ void read_stage_optimizer(const YAML::Node& stage_node, const std::string& secti
   stage.learning_rate_groups = read_scheduled_groups(stage_node, section_name);
 }
 
+// Issue #26 design: stage A runs at weight decay 0. Matching is a regression of
+// the student mixer onto the teacher's fixed outputs; decay would pull the
+// weights toward zero and away from those targets, so an exact transplant would
+// drift off its own teacher (the wiring check) and a hard rule is safer than a
+// default a recipe can quietly override.
+void require_no_decay_in_layer_matching(const std::string& section_name, const DistillationStageConfig& stage) {
+  if (stage.objective != DistillationObjective::LayerOutputMatching) {
+    return;
+  }
+  require_rule(stage.weight_decay == 0.0,
+               section_name + " is layer_output_matching, which runs at weight_decay 0 (Issue #26)");
+  for (const ScheduledLearningRateGroup& group : stage.learning_rate_groups) {
+    require_rule(group.weight_decay.value_or(0.0) == 0.0,
+                 section_name + " learning-rate group '" + group.selection.group_name +
+                     "' sets weight_decay; layer_output_matching runs at weight_decay 0 (Issue #26)");
+  }
+}
+
 DistillationStageConfig read_stage(const YAML::Node& stage_node) {
   require_rule(stage_node.IsMap(), "each distillation stage must be a mapping");
   reject_unknown_keys(stage_node, "distillation stage", kStageKeys);
@@ -150,6 +168,7 @@ DistillationStageConfig read_stage(const YAML::Node& stage_node) {
   read_stage_budget(stage_node, section_name, stage);
   read_stage_dropouts(stage_node, section_name, stage);
   read_stage_optimizer(stage_node, section_name, stage);
+  require_no_decay_in_layer_matching(section_name, stage);
   return stage;
 }
 

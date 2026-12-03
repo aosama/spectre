@@ -273,7 +273,15 @@ TrainingRunConfig read_training(const YAML::Node& section) {
   training.embedding_dropout = read_dropout(section, "embedding_dropout");
   training.residual_dropout = read_dropout(section, "residual_dropout");
   training.attention_dropout = read_dropout(section, "attention_dropout");
-  // Issue #26: without the key, the groups `cotraining` always implied.
+  // Issue #26: without the key, the groups `cotraining` always implied. With
+  // explicit groups, the groups alone say what trains, so `cotraining: true`
+  // would be a second, silently ignored answer: it is refused instead.
+  if (section["learning_rate_groups"] && training.cotraining) {
+    throw std::invalid_argument(
+        "training sets both cotraining: true and learning_rate_groups; the groups decide what trains, so set "
+        "cotraining: false and add a group that selects the backbone (for example "
+        "{name: backbone, select: [backbone], learning_rate_scale: 0.0333})");
+  }
   training.learning_rate_groups = section["learning_rate_groups"]
                                       ? yaml_fields::read_scaled_learning_rate_groups(section["learning_rate_groups"])
                                       : default_scaled_learning_rate_groups(training.cotraining);

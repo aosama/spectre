@@ -69,6 +69,9 @@ void restore_run(DistillationRun& run, std::ostream& output) {
   run.models.student.parameters = std::move(restored.student);
   run.moments = std::move(restored.moments);
   run.completed_steps = restored.completed_steps;
+  // Carried so a save before the next validation records the last real
+  // validation loss instead of overwriting it with NaN.
+  run.last_validation_loss = restored.last_validation_loss;
   write_progress_line(output, "resumed from " + distillation_latest_path(run.config).filename().string() +
                                   " at global step " + std::to_string(run.completed_steps));
 }
@@ -157,7 +160,7 @@ void log_step(DistillationRun& run, const StepPlace& place, const DistillationSt
   write_progress_line(output, step_log_line(fields));
 }
 
-void validate(DistillationRun& run, const StepPlace& place, std::ostream& output) {
+void record_validation_pass(DistillationRun& run, const StepPlace& place, std::ostream& output) {
   const DistillationValidation validation = validate_student(
       run.models.teacher, run.models.student, run.validation_blocks, run.config.micro_batch, output, run.device);
   run.last_validation_loss = validation.mean_negative_log_likelihood;
@@ -175,7 +178,7 @@ void close_stage(DistillationRun& run, const StepPlace& place, std::ostream& out
   DistillationStageReport& stage_report = run.report.stages.back();
   stage_report.tokens_per_second = run.stage_meter.take_tokens_per_second();
   save_distillation_checkpoint(distillation_stage_path(run.config, place.planned.name), run.models.student.parameters,
-                               OptimizerMoments{}, position_after(run, place), run.config.run_name);
+                               OptimizerMoments{}, position_after(run, place), run.config);
   std::ostringstream summary;
   summary << "stage " << place.planned.name << " done: " << stage_report.completed_steps
           << " steps this run, last loss " << stage_report.last_loss << ", max loss " << stage_report.max_loss
@@ -193,11 +196,11 @@ void finish_step(DistillationRun& run, const StepPlace& place, const Distillatio
   }
   const int validate_every = place.stage.validate_every_steps;
   if ((validate_every > 0 && place.stage_completed_steps % validate_every == 0) || place.finishes_stage()) {
-    validate(run, place, output);
+    record_validation_pass(run, place, output);
   }
   if (run.completed_steps % run.config.save_every_steps == 0 || place.finishes_stage()) {
     save_distillation_checkpoint(distillation_latest_path(run.config), run.models.student.parameters, run.moments,
-                                 position_after(run, place), run.config.run_name);
+                                 position_after(run, place), run.config);
   }
   if (place.finishes_stage()) {
     close_stage(run, place, output);
@@ -252,6 +255,9 @@ void run_one_step(DistillationRun& run, ProgressReporter& reporter, std::ostream
 }
 
 // A stop in the middle of a stage still records the stage's rate and saves.
+// A stop right after a stage's last step has nothing to add: close_stage already
+// recorded that stage's rate and finish_step saved the latest checkpoint, and
+// the stage meter it drained would read 0 tok/s.
 void save_on_stop(DistillationRun& run, std::ostream& output) {
   if (run.steps_this_invocation == 0 || run.completed_steps >= run.plan.total_steps) {
     return;
@@ -259,9 +265,12 @@ void save_on_stop(DistillationRun& run, std::ostream& output) {
   const StageLocation last_location = locate_step(run.plan, run.completed_steps - 1);
   const PlannedStage& planned = run.plan.stages[last_location.plan_index];
   const StepPlace place{planned, run.config.stages[planned.config_index], last_location.step_in_stage + 1};
+  if (place.finishes_stage()) {
+    return;
+  }
   run.report.stages.back().tokens_per_second = run.stage_meter.take_tokens_per_second();
   save_distillation_checkpoint(distillation_latest_path(run.config), run.models.student.parameters, run.moments,
-                               position_after(run, place), run.config.run_name);
+                               position_after(run, place), run.config);
   write_progress_line(output, "saved " + distillation_latest_path(run.config).filename().string() + " at global step " +
                                   std::to_string(run.completed_steps));
 }

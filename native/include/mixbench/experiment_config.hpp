@@ -64,6 +64,7 @@ struct TrainingRunConfig {
   float attention_dropout = 0;
   // Issue #26. Optional key `learning_rate_groups`; without it, the groups
   // `cotraining` implies (mixer, plus backbone at 1/30 under co-training).
+  // With it, `cotraining` must be false: the groups alone decide what trains.
   std::vector<ScaledLearningRateGroup> learning_rate_groups;
 };
 
