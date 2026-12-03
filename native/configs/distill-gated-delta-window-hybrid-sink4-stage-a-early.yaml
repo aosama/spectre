@@ -1,0 +1,56 @@
+# #28 / #30 early experiment: stage A only (5M tokens) of the Gated DeltaNet + 64-token window
+# hybrid (even blocks Gated DeltaNet, odd blocks the window), with 4 attention sinks in the window
+# blocks. Compare with the pure Gated DeltaNet early run (103.1 / KL 1.19) and Hedgehog's (42.1).
+#
+# Run:  native/build/dev-local/mixbench_distill --config native/configs/distill-gated-delta-window-hybrid-sink4-stage-a-early.yaml
+compute:
+  device: gpu
+  matmul_precision: float32
+gpt2:
+  head_count: 12
+  weights_path: weights/gpt2-small.safetensors
+data:
+  tokens_path: data/wikitext103-gpt2-tokens.safetensors
+methods:
+  gated_delta:
+    chunk_size: 64
+    shortest_half_life_tokens: 16
+    longest_half_life_tokens: 1024
+    initial_write_strength: 0.5
+    initial_readout_scale: 1.0
+  sliding_window:
+    window_size: 64
+    sink_tokens: 4
+  layered:
+    layer_mixers: [gated_delta, sliding_window, gated_delta, sliding_window, gated_delta, sliding_window,
+                   gated_delta, sliding_window, gated_delta, sliding_window, gated_delta, sliding_window]
+distillation:
+  student:
+    mixer: layered
+  micro_batch: 8
+  accumulation_steps: 4
+  seed: 42
+  resume: false
+  checkpoint_directory: checkpoints
+  run_name: e2-gated-delta-window-hybrid-sink4-stage-a-early
+  save_every_steps: 25
+  wall_clock_budget_seconds: 3600
+  validation_block_count: 0
+  stages:
+    - name: A
+      enabled: true
+      objective: layer_output_matching
+      comparison_point: after_output_projection
+      budget_tokens: 5000000
+      warmup_steps: 50
+      weight_decay: 0.0
+      gradient_clip_norm: 1.0
+      log_every_steps: 10
+      validate_every_steps: 50
+      learning_rate_groups:
+        - name: gates
+          select: ["blocks.*.mixer.decay_*", "blocks.*.mixer.write_gate_*", "blocks.*.mixer.readout_scale",
+                   "blocks.*.mixer.output_gate_weight"]
+          peak: 1.0e-3
+          floor: 1.0e-5
+        - {name: projections, select: [mixer], peak: 1.0e-4, floor: 1.0e-5}

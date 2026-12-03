@@ -1,0 +1,22 @@
+# E1 (#27): test perplexity of the converted Hedgehog + 64-token window (stage C of
+# distill-hedgehog-w64.yaml). Bar (#15): at most 1.10 x the fine-tuned softmax control, 20.4832.
+#
+# Run:  native/build/dev-local/mixbench_eval --config native/configs/eval-hedgehog-w64-converted.yaml
+compute:
+  device: gpu
+  matmul_precision: float32
+gpt2:
+  head_count: 12
+  weights_path: weights/gpt2-small.safetensors
+data:
+  tokens_path: data/wikitext2-gpt2-tokens.safetensors
+methods:
+  hedgehog:
+    window_size: 64
+    feature_map_init: kaiming
+    window_gate_initial_value: 0.1
+eval:
+  mixer: hedgehog
+  split: test
+  micro_batch: 8
+  checkpoint_path: checkpoints/e1-hedgehog-w64.stage-C.safetensors
