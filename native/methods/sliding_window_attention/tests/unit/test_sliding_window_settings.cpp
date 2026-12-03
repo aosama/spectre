@@ -3,6 +3,7 @@
 #include <stdexcept>
 
 #include "mixbench/sliding_window_attention/sliding_window_attention.hpp"
+#include "mixbench/sliding_window_attention/sliding_window_settings.hpp"
 
 namespace sliding_window = mixbench::sliding_window_attention;
 

@@ -6,6 +6,8 @@
 #include "mixbench/affine.hpp"
 #include "mixbench/dropout.hpp"
 #include "mixbench/gpt2_architecture.hpp"
+#include "mixbench/sliding_window_attention/banded_attention.hpp"
+#include "mixbench/softmax_attention/softmax_attention.hpp"
 
 namespace mx = mlx::core;
 
@@ -40,11 +42,11 @@ mx::array SlidingWindowAttentionMixer::mix(const NamedParameters& parameters, in
                                            const mx::array& normalized_hidden, const Gpt2ForwardOptions& options,
                                            mx::StreamOrDevice stream) const {
   const int d_model = architecture.d_model;
-  const softmax_attention::AttentionHeads heads = softmax_attention::project_attention_heads(
+  const softmax_attention::AttentionHeads attention_heads = softmax_attention::project_attention_heads(
       require_parameter(parameters, block_parameter_name(layer_index, "mixer.qkv_weight"), {d_model, 3 * d_model}),
       require_parameter(parameters, block_parameter_name(layer_index, "mixer.qkv_bias"), {3 * d_model}),
       normalized_hidden, architecture.head_count, stream);
-  const mx::array mixed_heads = banded_causal_attention(heads, settings_.window_size,
+  const mx::array mixed_heads = banded_causal_attention(attention_heads, settings_.window_size,
                                                         options.attention_dropout_probability, options.is_training,
                                                         stream);
   const mx::array attended = affine(

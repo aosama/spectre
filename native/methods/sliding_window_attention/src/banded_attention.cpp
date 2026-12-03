@@ -1,46 +1,17 @@
+#include "mixbench/sliding_window_attention/banded_attention.hpp"
+
 #include <cmath>
 #include <stdexcept>
+#include <string>
 
 #include "mixbench/dropout.hpp"
-#include "mixbench/sliding_window_attention/sliding_window_attention.hpp"
+#include "mixbench/tiled_sequence.hpp"
 
 namespace mx = mlx::core;
 
 namespace mixbench::sliding_window_attention {
 
 namespace {
-
-// (batch, heads, tokens, head_width) -> (batch, heads, tiles, window, head_width), zero-padding the
-// token axis up to a whole number of tiles. The padded keys are masked out and the padded queries'
-// rows are sliced away, so the zeros never reach an output.
-mx::array cut_into_tiles(const mx::array& head_states, int tile_count, int window_size, mx::StreamOrDevice stream) {
-  const int batch_size = head_states.shape(0);
-  const int head_count = head_states.shape(1);
-  const int token_count = head_states.shape(2);
-  const int head_width = head_states.shape(3);
-  const mx::array padded =
-      mx::pad(head_states, {{0, 0}, {0, 0}, {0, tile_count * window_size - token_count}, {0, 0}}, mx::array(0.0f),
-              "constant", stream);
-  return mx::reshape(padded, {batch_size, head_count, tile_count, window_size, head_width}, stream);
-}
-
-// For every tile, its own tokens preceded by the previous tile's: (batch, heads, tiles, 2 * window, head_width).
-// The first tile's "previous tile" is zeros, which the mask treats as absent.
-mx::array with_previous_tile(const mx::array& tiles, mx::StreamOrDevice stream) {
-  const int batch_size = tiles.shape(0);
-  const int head_count = tiles.shape(1);
-  const int tile_count = tiles.shape(2);
-  const int window_size = tiles.shape(3);
-  const int head_width = tiles.shape(4);
-  const mx::array absent_tile = mx::zeros({batch_size, head_count, 1, window_size, head_width}, tiles.dtype(), stream);
-  if (tile_count == 1) {
-    return mx::concatenate({absent_tile, tiles}, 3, stream);
-  }
-  const mx::array earlier_tiles =
-      mx::slice(tiles, {0, 0, 0, 0, 0}, {batch_size, head_count, tile_count - 1, window_size, head_width}, stream);
-  const mx::array previous_tiles = mx::concatenate({absent_tile, earlier_tiles}, 2, stream);
-  return mx::concatenate({previous_tiles, tiles}, 3, stream);
-}
 
 // True where key column c of the 2w-wide band may be read by query row i of its tile. Column c sits
 // at distance w + i - c behind the query, so the rule 0 <= distance < w is c in (i, i + w]: one
@@ -66,48 +37,52 @@ mx::array present_key_columns(int tile_count, int window_size, mx::StreamOrDevic
 
 }  // namespace
 
-mx::array banded_tile_attention(const softmax_attention::AttentionHeads& heads, int window_size,
+mx::array banded_tile_attention(const softmax_attention::AttentionHeads& attention_heads, int window_size,
                                 float attention_dropout_probability, bool is_training, mx::StreamOrDevice stream) {
   if (window_size < 1) {
     throw std::invalid_argument("window_size must be at least 1, got " + std::to_string(window_size));
   }
-  const int token_count = heads.queries.shape(2);
-  const int head_width = heads.queries.shape(3);
-  const int tile_count = (token_count + window_size - 1) / window_size;
-  const mx::array query_tiles = cut_into_tiles(heads.queries, tile_count, window_size, stream);
-  const mx::array key_band = with_previous_tile(cut_into_tiles(heads.keys, tile_count, window_size, stream), stream);
-  const mx::array value_band = with_previous_tile(cut_into_tiles(heads.values, tile_count, window_size, stream), stream);
+  const int batch_size = attention_heads.queries.shape(0);
+  const int head_count = attention_heads.queries.shape(1);
+  const int token_count = attention_heads.queries.shape(2);
+  const int head_width = attention_heads.queries.shape(3);
+  const int tile_count = tile_count_for(token_count, window_size);
+  const mx::array query_tiles = cut_into_tiles(attention_heads.queries, window_size, stream);
+  const mx::array key_band = with_previous_tile(cut_into_tiles(attention_heads.keys, window_size, stream), stream);
+  const mx::array value_band = with_previous_tile(cut_into_tiles(attention_heads.values, window_size, stream), stream);
 
-  const float scale = 1.0f / std::sqrt(static_cast<float>(head_width));
+  const float score_scaling_factor = 1.0f / std::sqrt(static_cast<float>(head_width));
   mx::array scores = mx::matmul(query_tiles, mx::swapaxes(key_band, -1, -2, stream), stream);
-  scores = mx::multiply(scores, mx::array(scale), stream);
+  scores = mx::multiply(scores, mx::array(score_scaling_factor), stream);
   const mx::array may_read =
       mx::logical_and(mx::expand_dims(band_pattern(window_size, stream), 0, stream),
                       present_key_columns(tile_count, window_size, stream), stream);
-  // finfo.min, like the dense path, rather than -inf: a fully masked padded row stays finite.
-  const float lowest = static_cast<float>(mx::finfo(scores.dtype()).min);
-  scores = mx::where(may_read, scores, mx::array(lowest), stream);
+  // finfo.min, like the dense path, rather than -inf: it keeps w >= n bit-identical to softmax, whose
+  // fallback masks the same way. No row is ever fully masked: column w + i of query row i is its own
+  // key (or, in the ragged last tile, its zero padding slot) and is always present.
+  const float masked_score_floor = static_cast<float>(mx::finfo(scores.dtype()).min);
+  scores = mx::where(may_read, scores, mx::array(masked_score_floor), stream);
   mx::array weights = mx::softmax(scores, -1, /*precise=*/true, stream);
   weights = apply_dropout(weights, attention_dropout_probability, is_training, stream);
 
   const mx::array mixed_tiles = mx::matmul(weights, value_band, stream);
-  const mx::array padded_tokens = mx::reshape(
-      mixed_tiles, {heads.queries.shape(0), heads.queries.shape(1), tile_count * window_size, head_width}, stream);
-  return mx::slice(padded_tokens, {0, 0, 0, 0},
-                   {heads.queries.shape(0), heads.queries.shape(1), token_count, head_width}, stream);
+  const mx::array tile_aligned_tokens =
+      mx::reshape(mixed_tiles, {batch_size, head_count, tile_count * window_size, head_width}, stream);
+  return mx::slice(tile_aligned_tokens, {0, 0, 0, 0}, {batch_size, head_count, token_count, head_width}, stream);
 }
 
-mx::array banded_causal_attention(const softmax_attention::AttentionHeads& heads, int window_size,
+mx::array banded_causal_attention(const softmax_attention::AttentionHeads& attention_heads, int window_size,
                                   float attention_dropout_probability, bool is_training, mx::StreamOrDevice stream) {
   if (window_size < 1) {
     throw std::invalid_argument("window_size must be at least 1, got " + std::to_string(window_size));
   }
   // Every query already sees at most n keys, so a window of n or more changes nothing. Taking the
   // softmax mixer's own code here also makes w = 1024 on 1024-token blocks bit-identical to it.
-  if (window_size >= heads.queries.shape(2)) {
-    return softmax_attention::causal_attention_over_heads(heads, attention_dropout_probability, is_training, stream);
+  if (window_size >= attention_heads.queries.shape(2)) {
+    return softmax_attention::causal_attention_over_heads(attention_heads, attention_dropout_probability, is_training,
+                                                          stream);
   }
-  return banded_tile_attention(heads, window_size, attention_dropout_probability, is_training, stream);
+  return banded_tile_attention(attention_heads, window_size, attention_dropout_probability, is_training, stream);
 }
 
 }  // namespace mixbench::sliding_window_attention
