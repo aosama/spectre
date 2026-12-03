@@ -1,6 +1,10 @@
+# Leftovers of the Python reference retired in T6.1 (Issue #5). Clones that ran it
+# still hold these on disk after checking out a later commit, because git leaves
+# ignored files in place; keeping them ignored stops them showing as untracked.
 .venv/
 __pycache__/
 .pytest_cache/
+
 .DS_Store
 checkpoints/
 native/build/

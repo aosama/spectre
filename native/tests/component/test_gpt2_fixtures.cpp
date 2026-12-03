@@ -1,7 +1,7 @@
 // Parity of the C++ GPT-2 forward, one AdamW step, and a SPECTRE transplant
-// against tiny fixtures from tools/gpt2_fixtures/export_gpt2_fixtures.py.
-// Regenerate from the repo root:
-//   uv run python tools/gpt2_fixtures/export_gpt2_fixtures.py
+// against tiny fixtures written by the Python reference's
+// tools/gpt2_fixtures/export_gpt2_fixtures.py, which T6.1 removed; the committed
+// files are now the permanent record of what Python computed.
 #include <gtest/gtest.h>
 
 #include <cstdint>
@@ -26,8 +26,9 @@ constexpr double kLogitTolerance = 1e-3;
 constexpr double kLossTolerance = 1e-4;
 constexpr double kParameterRelativeTolerance = 1e-3;
 constexpr double kParameterAbsoluteTolerance = 1e-5;
-constexpr char kRegenerationHint[] =
-    "regenerate with: uv run python tools/gpt2_fixtures/export_gpt2_fixtures.py (from the repo root)";
+constexpr char kFixtureProvenanceHint[] =
+    "fixtures are the committed record of the Python reference removed in Issue #5 T6.1; "
+    "restore them from git instead of regenerating them";
 
 class Gpt2Fixtures : public support::DeviceTest {};
 
@@ -90,7 +91,7 @@ TEST_P(Gpt2Fixtures, should_match_eager_softmax_logits) {
       mixbench::gpt2_logits(spec, imported.parameters, tokens_on(fixture.example, GetParam()), {}, GetParam()));
   EXPECT_TRUE(support::is_close(logits, support::widen_to_double(support::to_host_floats(fixture.example.at("example.logits"))),
                                 kLogitTolerance, kLogitTolerance))
-      << kRegenerationHint;
+      << kFixtureProvenanceHint;
 }
 
 TEST_P(Gpt2Fixtures, should_match_one_frozen_backbone_adamw_step) {
@@ -107,7 +108,8 @@ TEST_P(Gpt2Fixtures, should_match_one_frozen_backbone_adamw_step) {
   mixbench::OptimizerMoments moments;
   const mixbench::OptimizerStepOutcome outcome = mixbench::one_optimizer_step(
       imported.parameters, moments, {tokens_on(fixture.example, GetParam())}, request, {}, GetParam());
-  EXPECT_NEAR(outcome.mean_loss, scalar_float(fixture.example, "example.loss"), kLossTolerance) << kRegenerationHint;
+  EXPECT_NEAR(outcome.mean_loss, scalar_float(fixture.example, "example.loss"), kLossTolerance)
+      << kFixtureProvenanceHint;
   ASSERT_FALSE(fixture.updated.empty());
   for (const auto& [parameter_name, expected] : fixture.updated) {
     EXPECT_TRUE(support::is_close(support::to_host_floats(imported.parameters.at(parameter_name)),
@@ -136,7 +138,7 @@ TEST_P(Gpt2Fixtures, should_match_all_pass_spectre_logits) {
       spec, transplanted.parameters, tokens_on(fixture.example, GetParam()), {}, GetParam()));
   EXPECT_TRUE(support::is_close(logits, support::widen_to_double(support::to_host_floats(fixture.example.at("example.logits"))),
                                 kLogitTolerance, kLogitTolerance))
-      << kRegenerationHint;
+      << kFixtureProvenanceHint;
 }
 
 TEST_P(Gpt2Fixtures, should_reject_a_fixture_that_still_contains_the_language_model_head) {

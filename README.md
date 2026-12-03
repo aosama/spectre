@@ -2,70 +2,45 @@
 
 An independent reproduction of **SPECTRE** — "An FFT-Based Efficient Drop-In Replacement to Self-Attention for Long Contexts" ([arXiv:2502.18394](https://arxiv.org/abs/2502.18394)) — carried one step beyond the paper: the mechanism is transplanted into a real pretrained language model (GPT-2 small) to measure what it actually costs on real text. On top of the reproduction we run our own incremental research: fixing the paper's causal-mixing flaw, adding a strictly-causal gate, and iterating toward honest attention-parity at O(n log n).
 
-## Where everything is
+**All research code is C++20 on Apple's [MLX](https://github.com/ml-explore/mlx), under [`native/`](native/README.md).** It is a bench for comparing attention replacements (a GPT-2 small harness, trainer, perplexity evaluation, causality probe and scaling benchmark), with SPECTRE as the first method and softmax attention as the baseline. The PyTorch reference that produced the first results was ported (GPT-2 harness, trainer, probe, and the R5, R10 and R11 layers), matched against its fixtures, and then retired in Issue #5 T6.1; its numbers stay recorded in `docs/` and in the committed parity fixtures under `native/`.
 
-The repo is organized by **intent** — you should never have to guess which folder has what:
+## Where everything is
 
 ```
 spectre/
+├── native/            # ALL research code: C++20 + MLX bench, one folder per method  (ours)
+│   ├── src/ include/  #   shared bench: GPT-2, trainer, eval, probes (namespace mixbench)
+│   ├── methods/       #   one folder per token mixer: spectre/, softmax_attention/
+│   ├── apps/          #   mixbench_train, _eval, _leakage, _scaling, _gpu_profile
+│   ├── configs/       #   one YAML per experiment (the only way to configure a run)
+│   └── tests/         #   unit, component, integration, acceptance, performance
 ├── paper/             # the source whitepaper, arXiv:2502.18394v7              (INPUT — not ours)
-├── reproduction/      # EARNEST REPRODUCTION of the paper — nothing added, nothing removed
-│   ├── vendored/      #   the author's own PyTorch spectre.py, SHA-256-pinned   (not ours)
-│   ├── spectre_paper/ #   thin loader over the vendored math + neutral GPT-2 infra
-│   └── tests/         #   faithfulness tests (SHA pin, tamper refusal, official behavior)
-├── research/          # OUR INCREMENTS — one module per experiment, R-numbered  (ours)
-│   ├── spectre_research/  # v1 (R5), causal_hybrid (R9), r10_causal (R10) + drivers
-│   └── tests/
 ├── related-work/      # research context: Caracal / CAT lineage                 (not ours)
-├── runs/              # training logs (small, tracked evidence)
+├── runs/              # training, probe and benchmark logs (small, tracked evidence)
 ├── checkpoints/       # trained checkpoints (gitignored)
 ├── docs/              # plans, validation reports, deviations log (historical records)
 ├── AGENTS.md          # project north star
 └── README.md          # this file
 ```
 
-The one dependency rule: **research may import `spectre_paper`; the reproduction never imports research.** The paper's math stays pristine; every experiment lives in `research/`.
-
-## The two sides
-
-| Side | What it is | Provenance |
-| --- | --- | --- |
-| `reproduction/vendored/spectre.py` | The paper author's own PyTorch implementation, byte-identical to upstream ([jacobfa/fft](https://github.com/jacobfa/fft) @ `6aa353e`), SHA-256-pinned | Not ours |
-| `reproduction/spectre_paper/official.py` | Thin loader for the vendored math + GPT-2 transplant of it — "our math matches the author's" holds by construction, not transcription | Ours (loader only) |
-| `reproduction/spectre_paper/surgery.py`, `data.py`, `evaluate.py`, `memlog.py` | Neutral GPT-2 geometry, transplant helpers, data/eval/memory infrastructure | Ours (infrastructure only) |
-| `research/spectre_research/v1_spectre.py`, `v1_gate.py` | R5: our causal reimplementation of the paper's layer | Ours |
-| `research/spectre_research/causal_hybrid.py` | R9: the author's gate + strictly causal mixing | Ours |
-| `research/spectre_research/r10_causal.py` | R10: strictly-causal per-chunk gate (fixes the gate-descriptor leak, Issue #3) | Ours |
-| `research/spectre_research/transplant.py` | GPT-2 surgery warm-init for the v1 layer | Ours |
-| `research/spectre_research/train.py`, `report.py`, `leakage.py` | Experiment drivers over all variants (training, reporting, causality probe) | Ours |
+The paper author's own PyTorch implementation ([jacobfa/fft](https://github.com/jacobfa/fft) @ `6aa353e`, SHA-256 recorded in [`docs/audit-vs-official.md`](docs/audit-vs-official.md)) was vendored byte-identical while the Python reference existed; it is no longer in the tree.
 
 ## Running it
 
-One Python environment at the repo root (Python 3.12+, Apple Silicon MPS or CPU; ~2.5 GB RAM):
+Build, test, train, evaluate and probe from `native/`; every executable takes exactly one `--config <file.yaml>`. Requirements (macOS on Apple silicon, CMake, Ninja, MLX ≥ 0.32.5) and every command are in [`native/README.md`](native/README.md). In short:
 
 ```bash
-uv run pytest -q                                      # all tests (reproduction + research)
-uv run python -m spectre_research.train               # fine-tune (~7 min/epoch on M-series)
-uv run python -m spectre_research.report              # writes docs/realmodel-report.md
-uv run python -m spectre_research.leakage             # causality probe (position-0 loss is decisive)
+cd native && cmake --workflow --preset dev            # configure, build, run the tests (CPU and GPU)
+cd .. && ./native/build/dev/mixbench_train --config native/configs/train-r10.yaml
+./native/build/dev/mixbench_eval --config native/configs/eval-gpt2-baseline.yaml
+./native/build/dev/mixbench_leakage --config native/configs/leakage-gpt2-baseline.yaml
 ```
 
-Training variants: `--official` (the paper's own math), `--official-causal` (R9), `--r10` / `--official-causal-r10` (R10 gate), `--r11` (R10 v1 gate initialized from its chunk-0 cold-start gate; no R11 training result yet), `--cotraining` (unfreeze backbone), `--resume` (continue an interrupted run).
-
-### Resumable training
-
-- `--save-every-steps N` — full-state checkpoint (`<ckpt>.latest.pt`) every `N` steps.
-- SIGINT / Ctrl-C / SIGTERM — saves and exits immediately.
-- `--resume` — restores step, optimizer, and mid-epoch position, so an interrupted run continues with no lost progress.
-
-```bash
-uv run python -m spectre_research.train --save-every-steps=25
-uv run python -m spectre_research.train --resume
-```
+The WikiText-2 token file is produced by the C++ app `mixbench_tokenize` with `native/configs/tokenize-wikitext2.yaml` (Issue #5 T6.2).
 
 ## Headline result
 
-Replacing GPT-2's attention with SPECTRE and fine-tuning only the transplanted parts on WikiText-2:
+Replacing GPT-2's attention with SPECTRE and fine-tuning only the transplanted parts on WikiText-2 (measured with the Python reference; the C++ port reproduces the baseline at **30.3261** and the frozen-backbone R5 run at **47.1945**, see [`docs/realmodel-report.md`](docs/realmodel-report.md)):
 
 | Model | Test perplexity | Ratio vs baseline |
 | --- | --- | --- |
@@ -79,14 +54,16 @@ Replacing GPT-2's attention with SPECTRE and fine-tuning only the transplanted p
 
 The paper's own math (R8 experiment: the vendored implementation, trained honestly) **collapses to a next-token copier**: the circular mixing reads one token from the future (position-0 loss 0.0028 vs 6.4–7.2 for honest models), reaching test PPL 1.00 — which explains the paper's headline number. The honest paths:
 
-- **R9 causal hybrid** (`research/spectre_research/causal_hybrid.py`): author gate + zero-padded linear convolution — provably leak-free, test PPL 57.94 (1.911×).
-- **R10 gate** (`research/spectre_research/r10_causal.py`): strictly-causal per-chunk gate — `causal_chunks=0` reproduces R5/R9 exactly; `≥2` (default 4) closes the gate-descriptor future leak that earlier "causal" labels missed (Issue #3).
-- **R11 initialization** (`research/spectre_research/r11_chunk0_init.py`): initializes every R10 chunk from its head's empty-prefix (chunk-0) gate output; gates remain trainable. Run with `--r11`; no training result is measured yet.
+- **R9 causal hybrid**: author gate + zero-padded linear convolution — provably leak-free, test PPL 57.94 (1.911×). Measured with the Python reference only; not ported to C++ (recorded in [`docs/deviations.md`](docs/deviations.md)).
+- **R10 gate** (`native/methods/spectre/`, `causal_chunk_count` in `methods.spectre`): strictly-causal per-chunk gate — `causal_chunk_count: 0` with `gate_pooling: whole_window_legacy` reproduces R5 exactly; `≥2` (default 4) closes the gate-descriptor future leak that earlier "causal" labels missed (Issue #3). Recipe: `native/configs/train-r10.yaml`.
+- **R11 initialization** (`chunk0_initialization: true`, recipe `native/configs/train-r11.yaml`): initializes every R10 chunk from its head's empty-prefix (chunk-0) gate output; gates remain trainable. No training result is measured yet.
 
-Causality is measured directly by the probe in `research/spectre_research/leakage.py`; a naive shuffle-the-future test cannot catch one-step copying — use the position-0 loss.
+Causality is measured directly by `mixbench_leakage` (a port of the Python probe); a naive shuffle-the-future test cannot catch one-step copying — use the position-0 loss, and Tests D and E for prefix consistency. On the trained R5 legacy model the C++ probe reports a leak (Test D 93.5, Test E 183.5) while its position-0 loss of 6.51 looks honest: position-0 loss alone does not catch a gate that pools over the future.
 
 ## Key documents
 
+- [`native/README.md`](native/README.md) — the C++ bench: build, test, configs, the leakage probe, adding a method
+- [`runs/scaling/scaling.md`](runs/scaling/scaling.md) — measured time-vs-length slopes: SPECTRE 1.12 (fixed N) and 1.14 (N = n) against 1.72 for softmax attention
 - [`docs/plan-poc.md`](docs/plan-poc.md) — Phase 1 plan: the paper's math, decision log, and 18 executed tickets
 - [`docs/claims-report.md`](docs/claims-report.md) — every reproducible paper claim, verified PASS
 - [`docs/plan-realmodel.md`](docs/plan-realmodel.md) — Phase 2 plan: the GPT-2 transplant experiment design

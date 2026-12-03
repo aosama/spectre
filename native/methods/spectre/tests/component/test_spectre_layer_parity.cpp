@@ -1,7 +1,7 @@
 // Parity of the C++ SPECTRE layer with the Python reference (Issue #5, T1.6).
 //
-// Fixtures are written by tools/parity_fixtures/export_parity_fixtures.py (run
-// `uv run python tools/parity_fixtures/export_parity_fixtures.py` from the repo root to regenerate).
+// Fixtures were written by the Python reference's tools/parity_fixtures/export_parity_fixtures.py,
+// which T6.1 removed; the committed files are now the permanent record of what Python computed.
 // They hold parameters already in the C++ names and layouts, the input, a fixed cotangent, the
 // Python output and the Python gradients of sum(output * cotangent). No Python is needed to run this.
 #include <gtest/gtest.h>
@@ -31,8 +31,9 @@ constexpr double kForwardAtol = 1e-4;
 constexpr double kForwardRtol = 1e-4;
 constexpr double kGradientAtol = 1e-4;  // plus kGradientRtol * |expected|
 constexpr double kGradientRtol = 1e-3;
-constexpr char kRegenerationHint[] =
-    "regenerate with: uv run python tools/parity_fixtures/export_parity_fixtures.py (from the repo root)";
+constexpr char kFixtureProvenanceHint[] =
+    "fixtures are the committed record of the Python reference removed in Issue #5 T6.1; "
+    "restore them from git instead of regenerating them";
 
 class SpectreLayerParity : public support::DeviceTest {};
 
@@ -60,7 +61,7 @@ mixbench::NamedParameters load_fixture(const FixtureCase& fixture_case) {
   try {
     return mixbench::load_named_parameters(file_path);
   } catch (const std::exception& load_error) {
-    ADD_FAILURE() << load_error.what() << "; " << kRegenerationHint;
+    ADD_FAILURE() << load_error.what() << "; " << kFixtureProvenanceHint;
     throw;
   }
 }
