@@ -8,6 +8,7 @@
 #include <stdexcept>
 #include <vector>
 
+#include "mixbench/logit_divergence.hpp"
 #include "mlx_test_support.hpp"
 #include "tiny_probe_model.hpp"
 
@@ -36,6 +37,27 @@ TEST_P(PositionLossProbeTest, should_report_zero_kl_between_identical_distributi
   const mx::array logits = support::to_device_array(support::random_float_values(2 * 3 * 5, 4), {2, 3, 5}, GetParam());
   for (const float kl : support::to_host_floats(mixbench::probe_logit_kl_per_position(logits, logits, GetParam()))) {
     EXPECT_NEAR(kl, 0.0f, 1e-6f);
+  }
+}
+
+// Bit-for-bit, not within a tolerance: on float32 logits both functions run the
+// same MLX ops in the same order (logits - logsumexp, subtract, exp, multiply,
+// sum), and the shared one adds its gradient carrier as c - stop_gradient(c),
+// which is exactly 0 for every finite c. So swapping the probe onto the shared
+// module cannot move any probe number by even one ulp.
+TEST_P(PositionLossProbeTest, should_agree_bit_for_bit_with_the_shared_teacher_student_kl_on_random_logits) {
+  const mx::Shape logit_shape{2, 7, 50257};
+  const std::size_t logit_count = 2 * 7 * 50257;
+  for (const unsigned seed : {11u, 12u, 13u}) {
+    const mx::array reference = mx::multiply(
+        support::to_device_array(support::random_float_values(logit_count, seed), logit_shape, GetParam()),
+        mx::array(4.0f));
+    const mx::array subject = mx::multiply(
+        support::to_device_array(support::random_float_values(logit_count, seed + 100), logit_shape, GetParam()),
+        mx::array(4.0f));
+    EXPECT_EQ(support::to_host_floats(mixbench::probe_logit_kl_per_position(reference, subject, GetParam())),
+              support::to_host_floats(mixbench::teacher_student_kl_per_position(reference, subject, GetParam())))
+        << "seed " << seed;
   }
 }
 
