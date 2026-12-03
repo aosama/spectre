@@ -21,7 +21,7 @@ mlx::core::array causal_depthwise_convolution(const mlx::core::array& hidden_sta
 //   2. LayerNorm
 //   3. value stream  v = x W_V + b_V
 //   4. gate stream   g = W_G2 (SiLU (x W_G1)) + b_G2, W_G2 block-diagonal per head
-//   5. per channel   r_t = sum_{j <= t} v_j * g_{t - j}   (FFT, exact length)
+//   5. per channel   r_t = sum_{j <= t} v_j * g_{t - j}   (layer_config.convolution)
 //   6. output Linear
 //
 // The gate stream is the convolution kernel: lag k uses the gate at absolute

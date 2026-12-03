@@ -7,7 +7,7 @@
 #include <stdexcept>
 #include <vector>
 
-#include "caracal_reference.hpp"
+#include "convolution_test_operands.hpp"
 #include "mlx_test_support.hpp"
 
 namespace mx = mlx::core;
@@ -18,30 +18,10 @@ namespace {
 
 class FullCausalConvolution : public support::DeviceTest {};
 
-struct Operands {
-  std::vector<float> value_floats;
-  std::vector<float> kernel_floats;
-  int batch_size;
-  int sequence_length;
-  int channel_count;
-
-  mx::array values(const mx::Device& device) const {
-    return support::to_device_array(value_floats, {batch_size, sequence_length, channel_count}, device);
-  }
-  mx::array kernels(const mx::Device& device) const {
-    return support::to_device_array(kernel_floats, {batch_size, sequence_length, channel_count}, device);
-  }
-  std::vector<double> expected_convolution() const {
-    return caracal::oracle::naive_full_causal_convolution(support::widen_to_double(value_floats),
-                                                          support::widen_to_double(kernel_floats), batch_size,
-                                                          sequence_length, channel_count);
-  }
-};
+using Operands = caracal::testing::ConvolutionOperands;
 
 Operands random_operands(int batch_size, int sequence_length, int channel_count, unsigned seed) {
-  const std::size_t element_count = static_cast<std::size_t>(batch_size) * sequence_length * channel_count;
-  return {support::random_float_values(element_count, seed), support::random_float_values(element_count, seed + 1),
-          batch_size, sequence_length, channel_count};
+  return caracal::testing::random_convolution_operands(batch_size, sequence_length, channel_count, seed);
 }
 
 // Largest |actual - expected| over the first position of every (batch, channel) row.
@@ -125,6 +105,19 @@ TEST_P(FullCausalConvolution, should_return_the_values_when_the_kernel_is_a_unit
   }
   const mx::array convolved = caracal::full_causal_convolution(operands.values(GetParam()), operands.kernels(GetParam()), GetParam());
   EXPECT_TRUE(support::is_close(support::to_host_floats(convolved), support::widen_to_double(operands.value_floats), 1e-5, 1e-5));
+}
+
+TEST_P(FullCausalConvolution, should_let_a_large_later_tail_move_earlier_outputs_through_rounding_alone) {
+  // Why `blocked` is Caracal's default: one FFT spreads its rounding over every
+  // output, so a tail 1000x larger moves the first 256 outputs although no causal
+  // path exists. The probe would read that as a leak (docs/deviations.md).
+  const Operands operands = random_operands(1, 1024, 4, 37);
+  const Operands changed = caracal::testing::with_large_different_tail(operands, 256, 1000.0f);
+  const std::vector<float> baseline = support::to_host_floats(
+      caracal::full_causal_convolution(operands.values(GetParam()), operands.kernels(GetParam()), GetParam()));
+  const std::vector<float> moved = support::to_host_floats(
+      caracal::full_causal_convolution(changed.values(GetParam()), changed.kernels(GetParam()), GetParam()));
+  EXPECT_GT(caracal::testing::worst_difference_before(baseline, moved, operands, 256), 1e-4);
 }
 
 TEST_P(FullCausalConvolution, should_report_the_exact_fft_length_as_the_power_of_two_at_or_above_two_l_minus_one) {

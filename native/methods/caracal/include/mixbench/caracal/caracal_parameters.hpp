@@ -35,8 +35,9 @@ CaracalLayerParameters caracal_layer_parameters_from_named(const NamedParameters
 
 // A fresh layer. The pre-convolution starts as the identity tap [0, 0, 1], the
 // inner LayerNorm as (1, 0), and the gate stream as small normals with zero bias.
-// The value and output projections are placeholders (the Xavier/fan-in
-// defaults); the transplant overwrites them with GPT-2's tensors.
+// The value and output projections are placeholders drawn uniform on
+// +-1/sqrt(d_model) with zero bias (PyTorch's nn.Linear default, as
+// fan_in_uniform documents); the transplant overwrites them with GPT-2's tensors.
 CaracalLayerParameters make_caracal_layer_parameters(const CaracalLayerConfig& layer_config, unsigned seed,
                                                      mlx::core::StreamOrDevice stream = {});
 

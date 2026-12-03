@@ -188,6 +188,7 @@ mixbench_add_test_suite(mixbench_unit_tests unit
   tests/unit/test_mlx_toolchain.cpp
   tests/unit/test_activations.cpp
   tests/unit/test_affine.cpp
+  tests/unit/test_fft_length.cpp
   tests/unit/test_parameter_initializers.cpp
   tests/unit/test_named_parameters.cpp
   tests/unit/test_parameter_io.cpp

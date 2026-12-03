@@ -131,10 +131,10 @@ TEST_P(CaracalMixerTest, should_apply_no_dropout_in_eval_and_report_its_properti
   mixbench::Gpt2ForwardOptions eval_options;
   eval_options.residual_dropout_probability = 0.5f;  // set, but is_training is false
   const mx::array mixed = mixer.mix(transplanted.parameters, 0, transplanted.architecture, hidden_states, eval_options, GetParam());
-  const caracal::CaracalLayerParameters layer = caracal::caracal_layer_parameters_from_named(
-      transplanted.parameters, "blocks.0.mixer.", mixer.layer_config());
-  EXPECT_EQ(support::to_host_floats(mixed),
-            support::to_host_floats(caracal::caracal_layer_forward(mixer.layer_config(), layer, hidden_states, GetParam())));
+  const caracal::CaracalLayerParameters layer_parameters = caracal::caracal_layer_parameters_from_named(
+      transplanted.parameters, "blocks.0.mixer.", mixer.section_settings());
+  EXPECT_EQ(support::to_host_floats(mixed), support::to_host_floats(caracal::caracal_layer_forward(
+                                                mixer.section_settings(), layer_parameters, hidden_states, GetParam())));
 }
 
 TEST_P(CaracalMixerTest, should_reject_a_config_that_does_not_match_the_gpt2_weights) {
@@ -151,11 +151,26 @@ TEST_P(CaracalMixerTest, should_reject_a_config_that_does_not_match_the_gpt2_wei
   EXPECT_THROW(mixbench::transplant_mixers(hugging_face, shape.head_count, caracal::CaracalMixer(wrong_heads), GetParam()),
                std::invalid_argument);
   caracal::CaracalLayerConfig invalid;
+  invalid.gate_init_stddev = -1.0f;
   EXPECT_THROW(caracal::CaracalMixer{invalid}, std::invalid_argument);
 }
 
 TEST_P(CaracalMixerTest, should_build_from_the_methods_section_and_refuse_a_missing_one) {
   EXPECT_EQ(caracal::make_caracal_mixer({{"caracal", "d_model: 8\nhead_count: 2\n"}})->name(), "caracal");
+  EXPECT_EQ(caracal::make_caracal_mixer({{"caracal", "{}"}})->name(), "caracal");
   EXPECT_THROW(caracal::make_caracal_mixer({}), std::invalid_argument);
-  EXPECT_THROW(caracal::make_caracal_mixer({{"caracal", "d_model: 8\n"}}), std::invalid_argument);
+  EXPECT_THROW(caracal::make_caracal_mixer({{"caracal", "d_model: 0\n"}}), std::invalid_argument);
+}
+
+TEST_P(CaracalMixerTest, should_take_d_model_and_head_count_from_the_weights_when_the_section_omits_them) {
+  const support::TinyGpt2Shape shape;
+  const caracal::CaracalMixer derived_mixer(caracal::parse_caracal_method_section("{}"));
+  const caracal::CaracalMixer explicit_mixer = tiny_mixer(shape);
+  const mixbench::NamedParameters hugging_face = support::make_tiny_hugging_face_weights(shape, 9, GetParam());
+  const mixbench::ImportedGpt2 derived = mixbench::transplant_mixers(hugging_face, shape.head_count, derived_mixer, GetParam());
+  const mixbench::ImportedGpt2 stated = mixbench::transplant_mixers(hugging_face, shape.head_count, explicit_mixer, GetParam());
+  const mx::array hidden_states =
+      support::to_device_array(support::random_float_values(4 * shape.d_model, 10), {1, 4, shape.d_model}, GetParam());
+  EXPECT_EQ(support::to_host_floats(derived_mixer.mix(derived.parameters, 0, derived.architecture, hidden_states, {}, GetParam())),
+            support::to_host_floats(explicit_mixer.mix(stated.parameters, 0, stated.architecture, hidden_states, {}, GetParam())));
 }

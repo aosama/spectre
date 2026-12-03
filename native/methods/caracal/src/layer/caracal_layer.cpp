@@ -4,6 +4,8 @@
 #include <string>
 
 #include "mixbench/affine.hpp"
+#include "mixbench/caracal/blocked_causal_convolution.hpp"
+#include "mixbench/caracal/direct_causal_convolution.hpp"
 #include "mixbench/caracal/full_causal_convolution.hpp"
 
 namespace mx = mlx::core;
@@ -48,8 +50,21 @@ mx::array block_diagonal_gate_projection(const mx::array& gate_hidden, const mx:
   const mx::array head_major = mx::transpose(token_major, {1, 0, 2}, stream);
   const mx::array projected = mx::matmul(head_major, gate_output_weight, stream);  // (H, tokens, head_width)
   const mx::array back_to_tokens = mx::transpose(projected, {1, 0, 2}, stream);
-  const mx::array merged = mx::reshape(back_to_tokens, {batch_size, sequence_length, head_count * head_width}, stream);
-  return mx::add(merged, gate_output_bias, stream);
+  const mx::array gate_stream_without_bias = mx::reshape(back_to_tokens, {batch_size, sequence_length, head_count * head_width}, stream);
+  return mx::add(gate_stream_without_bias, gate_output_bias, stream);
+}
+
+mx::array causal_mixing(CaracalConvolution convolution, const mx::array& value_stream, const mx::array& gate_stream,
+                        mx::StreamOrDevice stream) {
+  switch (convolution) {
+    case CaracalConvolution::fft:
+      return full_causal_convolution(value_stream, gate_stream, stream);
+    case CaracalConvolution::direct:
+      return direct_causal_convolution(value_stream, gate_stream, stream);
+    case CaracalConvolution::blocked:
+      break;
+  }
+  return blocked_causal_convolution(value_stream, gate_stream, stream);
 }
 
 }  // namespace
@@ -66,13 +81,13 @@ mx::array causal_depthwise_convolution(const mx::array& hidden_states, const mx:
   const int batch_size = hidden_states.shape(0);
   const int sequence_length = hidden_states.shape(1);
   const int d_model = hidden_states.shape(2);
-  const mx::array padded =
+  const mx::array zero_padded_history =
       mx::pad(hidden_states, {{0, 0}, {kPreConvolutionTapCount - 1, 0}, {0, 0}}, mx::array(0.0f), "constant", stream);
   // Three shifted slices times per-channel taps beat a generic convolution op:
   // the kernel is tiny and the slices let autodiff stay on plain elementwise ops.
   mx::array convolved = mx::zeros({batch_size, sequence_length, d_model}, mx::float32, stream);
   for (int tap_index = 0; tap_index < kPreConvolutionTapCount; ++tap_index) {
-    const mx::array shifted = mx::slice(padded, {0, tap_index, 0}, {batch_size, tap_index + sequence_length, d_model}, stream);
+    const mx::array shifted = mx::slice(zero_padded_history, {0, tap_index, 0}, {batch_size, tap_index + sequence_length, d_model}, stream);
     const mx::array channel_taps = mx::slice(tap_weights, {0, tap_index}, {d_model, tap_index + 1}, stream);
     convolved = mx::add(convolved, mx::multiply(shifted, mx::reshape(channel_taps, {d_model}, stream), stream), stream);
   }
@@ -89,7 +104,7 @@ mx::array caracal_layer_forward(const CaracalLayerConfig& layer_config, const Ca
   const mx::array gate_hidden = silu(mx::matmul(normalized, parameters.gate_input_weight, stream), stream);
   const mx::array gate_stream =
       block_diagonal_gate_projection(gate_hidden, parameters.gate_output_weight, parameters.gate_output_bias, stream);
-  const mx::array mixed = full_causal_convolution(value_stream, gate_stream, stream);
+  const mx::array mixed = causal_mixing(layer_config.convolution, value_stream, gate_stream, stream);
   return affine(mixed, parameters.output_weight, parameters.output_bias, stream);
 }
 
