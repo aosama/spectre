@@ -31,7 +31,7 @@ mlx::core::array merge_attention_heads(const mlx::core::array& head_states, mlx:
 
 // Full causal attention over already-split heads: MLX's fused kernel when the attention dropout is 0,
 // the explicit mask otherwise. Returns (batch, heads, tokens, head_width).
-mlx::core::array causal_attention_over_heads(const AttentionHeads& heads, float attention_dropout_probability,
+mlx::core::array causal_attention_over_heads(const AttentionHeads& attention_heads, float attention_dropout_probability,
                                              bool is_training, mlx::core::StreamOrDevice stream = {});
 
 // Causal softmax attention, the GPT-2 mixer and the O(n^2) baseline every method is compared with.

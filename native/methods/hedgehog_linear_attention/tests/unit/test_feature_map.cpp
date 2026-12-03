@@ -22,16 +22,16 @@ constexpr int kHeads = 2;
 constexpr int kTokens = 5;
 constexpr int kWidth = 8;
 
-mx::array random_inputs(float scale, const mx::Device& device) {
-  std::vector<float> values = support::random_float_values(kHeads * kTokens * kWidth, 3);
-  for (float& entry : values) entry *= scale;
-  return support::to_device_array(values, {1, kHeads, kTokens, kWidth}, device);
+mx::array random_inputs(float input_magnitude, const mx::Device& device) {
+  std::vector<float> scaled_entries = support::random_float_values(kHeads * kTokens * kWidth, 3);
+  for (float& entry : scaled_entries) entry *= input_magnitude;
+  return support::to_device_array(scaled_entries, {1, kHeads, kTokens, kWidth}, device);
 }
 
 mx::array random_weights(const mx::Device& device) {
-  std::vector<float> values = support::random_float_values(kHeads * kWidth * kWidth, 4);
-  for (float& entry : values) entry *= 0.4f;
-  return support::to_device_array(values, {kHeads, kWidth, kWidth}, device);
+  std::vector<float> scaled_entries = support::random_float_values(kHeads * kWidth * kWidth, 4);
+  for (float& entry : scaled_entries) entry *= 0.4f;
+  return support::to_device_array(scaled_entries, {kHeads, kWidth, kWidth}, device);
 }
 
 }  // namespace
@@ -116,9 +116,19 @@ TEST_P(FeatureMap, should_initialize_kaiming_maps_within_the_pytorch_bound_and_d
       hedgehog::initialize_feature_map_weight(hedgehog::FeatureMapInitialization::Kaiming, kHeads, 64, 2, GetParam()));
   const float bound = std::sqrt(6.0f / (64.0f * 64.0f));
   float largest = 0.0f;
-  for (const float entry : first) largest = std::max(largest, std::abs(entry));
+  double sum_of_squares = 0.0;
+  for (const float entry : first) {
+    largest = std::max(largest, std::abs(entry));
+    sum_of_squares += static_cast<double>(entry) * entry;
+  }
   EXPECT_LE(largest, bound);
   EXPECT_GT(largest, 0.9f * bound);  // the whole interval is used, not a smaller one
+  // U(-b, b) has standard deviation b / sqrt(3). The bound checks above would still pass for a draw that
+  // hugs the interval's edges; the spread pins the distribution, and 8192 draws put the sample
+  // deviation within about 1% of this, so 5% catches an init that is 10x too small or too narrow.
+  const double expected_standard_deviation = bound / std::sqrt(3.0);
+  EXPECT_NEAR(std::sqrt(sum_of_squares / static_cast<double>(first.size())), expected_standard_deviation,
+              0.05 * expected_standard_deviation);
   EXPECT_NE(first, second);
 }
 

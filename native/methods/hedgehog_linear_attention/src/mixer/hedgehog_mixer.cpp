@@ -7,9 +7,9 @@
 #include "mixbench/affine.hpp"
 #include "mixbench/dropout.hpp"
 #include "mixbench/hedgehog_linear_attention/chunkwise_hybrid_attention.hpp"
-#include "mixbench/hedgehog_linear_attention/head_layout.hpp"
 #include "mixbench/hedgehog_linear_attention/hedgehog_head_parameters.hpp"
 #include "mixbench/hedgehog_linear_attention/hedgehog_settings.hpp"
+#include "mixbench/softmax_attention/softmax_attention.hpp"
 
 namespace mx = mlx::core;
 
@@ -72,13 +72,15 @@ mx::array HedgehogMixer::mix(const NamedParameters& parameters, int layer_index,
   const ProjectionTensors projections = require_projections(parameters, layer_index, d_model);
   const HedgehogHeadParameters head_parameters = read_hedgehog_head_parameters(
       parameters, block_parameter_name(layer_index, "mixer."), architecture.head_count, head_width);
-  const mx::array fused =
-      affine(normalized_hidden, projections.query_key_value_weight, projections.query_key_value_bias, stream);
-  const SplitQueryKeyValue heads = split_query_key_value(fused, architecture.head_count, stream);
+  // GPT-2's own head split and merge, so hedgehog and softmax can never disagree on the c_attn column order.
+  const softmax_attention::AttentionHeads attention_heads = softmax_attention::project_attention_heads(
+      projections.query_key_value_weight, projections.query_key_value_bias, normalized_hidden,
+      architecture.head_count, stream);
   const mx::array mixed_heads =
-      hedgehog_attention(heads.queries, heads.keys, heads.values, head_parameters, settings_.window_size, stream);
-  const mx::array attended =
-      affine(merge_heads(mixed_heads, stream), projections.output_weight, projections.output_bias, stream);
+      hedgehog_attention(attention_heads.queries, attention_heads.keys, attention_heads.values, head_parameters,
+                         settings_.window_size, stream);
+  const mx::array attended = affine(softmax_attention::merge_attention_heads(mixed_heads, stream),
+                                    projections.output_weight, projections.output_bias, stream);
   return apply_dropout(attended, options.residual_dropout_probability, options.is_training, stream);
 }
 

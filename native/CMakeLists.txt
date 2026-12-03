@@ -113,11 +113,13 @@ set(MIXBENCH_BENCH_TEST_SOURCES
 add_library(mixbench_core STATIC
   src/math/activations.cpp
   src/math/fft_length.cpp
+  src/math/tiled_sequence.cpp
   src/math/affine.cpp
   src/params/parameter_initializers.cpp
   src/params/named_parameters.cpp
   src/params/parameter_io.cpp
   src/config/experiment_config.cpp
+  src/config/method_section_yaml.cpp
   src/compute/matmul_precision.cpp
   src/data/token_blocks.cpp
   src/model/dropout.cpp
@@ -126,6 +128,8 @@ add_library(mixbench_core STATIC
   src/model/gpt2_model.cpp
   src/model/transplant.cpp
   src/model/layered_mixer.cpp
+  src/model/layered_mixer_section.cpp
+  src/model/layered_mixer_factory.cpp
   src/model/mixer_registry.cpp
   src/model/model_assembly.cpp
   src/reporting/progress_reporter.cpp
@@ -203,6 +207,10 @@ mixbench_add_test_suite(mixbench_unit_tests unit
   tests/unit/test_transplant.cpp
   tests/unit/test_mixer_registry.cpp
   tests/unit/test_layered_mixer.cpp
+  tests/unit/test_layered_mixer_section.cpp
+  tests/unit/test_layered_mixer_factory.cpp
+  tests/unit/test_method_section_yaml.cpp
+  tests/unit/test_tiled_sequence.cpp
   tests/unit/test_checkpoint.cpp
   tests/unit/test_trainer.cpp
   tests/unit/test_leakage_probe.cpp
@@ -225,6 +233,9 @@ mixbench_add_test_suite(mixbench_unit_tests unit
 # The reader tests write small Parquet files of their own, so the suite needs
 # Arrow and Parquet directly, not only through mixbench_corpus.
 target_link_libraries(mixbench_unit_tests PRIVATE mixbench_corpus Arrow::arrow_shared Parquet::parquet_shared)
+# test_method_section_yaml.cpp inspects the YAML::Node the shared method-section helper returns, and
+# yaml-cpp is otherwise private to mixbench_core.
+target_link_libraries(mixbench_unit_tests PRIVATE yaml-cpp::yaml-cpp)
 
 # Component tests exercise several modules against committed fixtures from the Python reference.
 mixbench_add_test_suite(mixbench_component_tests component

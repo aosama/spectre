@@ -8,7 +8,7 @@
 #include <vector>
 
 #include "dense_window_reference.hpp"
-#include "mixbench/sliding_window_attention/sliding_window_attention.hpp"
+#include "mixbench/sliding_window_attention/banded_attention.hpp"
 #include "mlx_test_support.hpp"
 
 namespace mx = mlx::core;
@@ -101,12 +101,12 @@ TEST_P(BandedAttention, should_return_the_value_itself_when_the_window_is_one_to
 
 TEST_P(BandedAttention, should_equal_full_causal_attention_exactly_when_the_window_covers_the_sequence) {
   const HostHeads host_heads = random_host_heads(8, 31);
-  const mixbench::softmax_attention::AttentionHeads heads = device_heads(host_heads, GetParam());
+  const mixbench::softmax_attention::AttentionHeads attention_heads = device_heads(host_heads, GetParam());
   const std::vector<float> full_causal = support::to_host_floats(
-      mixbench::softmax_attention::causal_attention_over_heads(heads, 0.0f, false, GetParam()));
-  EXPECT_EQ(support::to_host_floats(sliding_window::banded_causal_attention(heads, 8, 0.0f, false, GetParam())),
+      mixbench::softmax_attention::causal_attention_over_heads(attention_heads, 0.0f, false, GetParam()));
+  EXPECT_EQ(support::to_host_floats(sliding_window::banded_causal_attention(attention_heads, 8, 0.0f, false, GetParam())),
             full_causal);
-  EXPECT_EQ(support::to_host_floats(sliding_window::banded_causal_attention(heads, 1024, 0.0f, false, GetParam())),
+  EXPECT_EQ(support::to_host_floats(sliding_window::banded_causal_attention(attention_heads, 1024, 0.0f, false, GetParam())),
             full_causal);
 }
 
@@ -143,13 +143,14 @@ TEST_P(BandedAttention, should_agree_with_the_mlx_fused_window_in_the_forward_pa
   // The fused kernel cannot be differentiated with a window, which is why this tiled kernel exists, but
   // its forward pass is the independent implementation of the same window convention.
   const HostHeads host_heads = random_host_heads(13, 53);
-  const mixbench::softmax_attention::AttentionHeads heads = device_heads(host_heads, GetParam());
-  const float scale = 1.0f / std::sqrt(static_cast<float>(kHeadWidth));
+  const mixbench::softmax_attention::AttentionHeads attention_heads = device_heads(host_heads, GetParam());
+  const float score_scaling_factor = 1.0f / std::sqrt(static_cast<float>(kHeadWidth));
   for (const int window_size : {1, 4, 5, 13}) {
     const mx::array fused = mx::fast::scaled_dot_product_attention(
-        heads.queries, heads.keys, heads.values, scale, window_size, "causal", std::nullopt, std::nullopt, false,
-        GetParam());
-    const mx::array tiled = sliding_window::banded_causal_attention(heads, window_size, 0.0f, false, GetParam());
+        attention_heads.queries, attention_heads.keys, attention_heads.values, score_scaling_factor, window_size,
+        "causal", std::nullopt, std::nullopt, false, GetParam());
+    const mx::array tiled =
+        sliding_window::banded_causal_attention(attention_heads, window_size, 0.0f, false, GetParam());
     EXPECT_TRUE(support::is_close(support::to_host_floats(tiled), support::widen_to_double(support::to_host_floats(fused)),
                                   1e-5, 1e-4))
         << "window " << window_size;
@@ -158,17 +159,17 @@ TEST_P(BandedAttention, should_agree_with_the_mlx_fused_window_in_the_forward_pa
 
 TEST_P(BandedAttention, should_apply_dropout_only_while_training) {
   const HostHeads host_heads = random_host_heads(9, 61);
-  const mixbench::softmax_attention::AttentionHeads heads = device_heads(host_heads, GetParam());
+  const mixbench::softmax_attention::AttentionHeads attention_heads = device_heads(host_heads, GetParam());
   const std::vector<float> without_dropout =
-      support::to_host_floats(sliding_window::banded_causal_attention(heads, 3, 0.0f, true, GetParam()));
-  EXPECT_EQ(support::to_host_floats(sliding_window::banded_causal_attention(heads, 3, 0.5f, false, GetParam())),
+      support::to_host_floats(sliding_window::banded_causal_attention(attention_heads, 3, 0.0f, true, GetParam()));
+  EXPECT_EQ(support::to_host_floats(sliding_window::banded_causal_attention(attention_heads, 3, 0.5f, false, GetParam())),
             without_dropout);
-  EXPECT_NE(support::to_host_floats(sliding_window::banded_causal_attention(heads, 3, 0.5f, true, GetParam())),
+  EXPECT_NE(support::to_host_floats(sliding_window::banded_causal_attention(attention_heads, 3, 0.5f, true, GetParam())),
             without_dropout);
 }
 
 TEST_P(BandedAttention, should_reject_a_window_below_one) {
-  const mixbench::softmax_attention::AttentionHeads heads = device_heads(random_host_heads(4, 71), GetParam());
-  EXPECT_THROW(sliding_window::banded_causal_attention(heads, 0, 0.0f, false, GetParam()), std::invalid_argument);
-  EXPECT_THROW(sliding_window::banded_tile_attention(heads, -2, 0.0f, false, GetParam()), std::invalid_argument);
+  const mixbench::softmax_attention::AttentionHeads attention_heads = device_heads(random_host_heads(4, 71), GetParam());
+  EXPECT_THROW(sliding_window::banded_causal_attention(attention_heads, 0, 0.0f, false, GetParam()), std::invalid_argument);
+  EXPECT_THROW(sliding_window::banded_tile_attention(attention_heads, -2, 0.0f, false, GetParam()), std::invalid_argument);
 }
