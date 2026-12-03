@@ -60,6 +60,6 @@ std::vector<MqarResult> run_mqar_probe(const Gpt2ModelSpec& spec, const NamedPar
 
 // False when the accuracy at the config's informative pair count is below its floor (or was not measured):
 // the probe then says nothing about the model and the report must say so.
-bool mqar_is_informative(const std::vector<MqarResult>& results, const MqarProbeConfig& config);
+bool mqar_is_informative(const std::vector<MqarResult>& accuracy_by_pair_count, const MqarProbeConfig& config);
 
 }  // namespace mixbench

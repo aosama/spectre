@@ -1,7 +1,7 @@
 #include <iostream>
 
 #include "mixbench/command_line.hpp"
-#include "mixbench/wikitext2_tokenization.hpp"
+#include "mixbench/wikitext_tokenization.hpp"
 
 int main(int argc, char** argv) {
   try {
@@ -11,7 +11,7 @@ int main(int argc, char** argv) {
     }
     // Reads the WikiText-2 Parquet files, tokenizes them with GPT-2's BPE, checks
     // the pinned digests, and writes the token-block file `data.tokens_path` names.
-    mixbench::run_wikitext2_tokenization(*experiment, std::cout);
+    mixbench::run_wikitext_tokenization(*experiment, std::cout);
     return 0;
   } catch (const std::exception& error) {
     std::cerr << error.what() << '\n';

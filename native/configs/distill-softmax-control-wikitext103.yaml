@@ -1,0 +1,49 @@
+# The matched softmax control for the #26 protocol (E1, #27): pretrained GPT-2
+# small, softmax attention kept, trained on the same WikiText-103 tokens as
+# distill-hedgehog-w64.yaml, step for step (2443 steps x 32768 tokens, the
+# 611 + 1221 + 611 steps of E1's stages A, B and C). #26: "Cap the first pass at
+# 80M tokens total, with the softmax control at the same budget."
+#
+# Why one cross-entropy stage and not A, B, C: the student is an exact transplant
+# of its teacher, so stages A and B have zero loss and zero gradient (the wiring
+# check, distill-softmax-wiring.yaml) and would spend 60M tokens changing
+# nothing. The control's job is to be the best softmax model at this budget, the
+# divisor of E1's perplexity (#15), so it spends the whole budget on labels.
+# Groups, rates, decay and dropout equal E1's stage C.
+#
+# Run:  native/build/dev-local/mixbench_distill --config native/configs/distill-softmax-control-wikitext103.yaml
+compute:
+  device: gpu
+  matmul_precision: float32
+gpt2:
+  head_count: 12
+  weights_path: weights/gpt2-small.safetensors
+data:
+  tokens_path: data/wikitext103-gpt2-tokens.safetensors
+distillation:
+  student:
+    mixer: softmax
+  micro_batch: 8
+  accumulation_steps: 4
+  seed: 42
+  resume: false
+  checkpoint_directory: checkpoints
+  run_name: softmax-control-wikitext103
+  save_every_steps: 25
+  wall_clock_budget_seconds: 21600
+  validation_block_count: 0
+  stages:
+    - name: C
+      enabled: true
+      objective: cross_entropy
+      budget_steps: 2443
+      warmup_steps: 50
+      weight_decay: 0.05
+      gradient_clip_norm: 1.0
+      log_every_steps: 10
+      validate_every_steps: 200
+      embedding_dropout: 0.1
+      residual_dropout: 0.1
+      learning_rate_groups:
+        - {name: mixer, select: [mixer], peak: 1.0e-4, floor: 1.0e-5}
+        - {name: backbone, select: [backbone], peak: 1.0e-5, floor: 1.0e-5}

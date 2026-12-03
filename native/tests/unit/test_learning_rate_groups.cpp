@@ -32,6 +32,26 @@ TEST(LearningRateGroupsConfig, should_default_to_the_groups_cotraining_implies) 
   EXPECT_EQ(parsed_training(cotrained).learning_rate_groups[1].selection.group_name, "backbone");
 }
 
+// Before the rule, cotraining: true was silently dropped once groups were
+// present, so a config that meant to train the backbone quietly froze it.
+TEST(LearningRateGroupsConfig, should_reject_cotraining_together_with_explicit_groups) {
+  const std::string mixer_only = "  learning_rate_groups:\n    - {name: m, select: [mixer], learning_rate_scale: 1}\n";
+  try {
+    mixbench::parse_experiment_config(training_yaml(true, mixer_only));
+    FAIL() << "cotraining with explicit groups must be refused";
+  } catch (const std::invalid_argument& error) {
+    EXPECT_NE(std::string(error.what()).find("both cotraining: true and learning_rate_groups"), std::string::npos)
+        << error.what();
+  }
+  const std::string with_backbone = mixer_only + "    - {name: b, select: [backbone], learning_rate_scale: 0.1}\n";
+  EXPECT_THROW(mixbench::parse_experiment_config(training_yaml(true, with_backbone)), std::invalid_argument)
+      << "even groups that agree with cotraining are two answers to one question";
+  EXPECT_EQ(parsed_training(mixbench::parse_experiment_config(training_yaml(false, with_backbone)))
+                .learning_rate_groups.size(),
+            2u)
+      << "cotraining: false with groups is the supported form";
+}
+
 TEST(LearningRateGroupsConfig, should_read_explicit_groups_in_order) {
   const std::string groups_yaml =
       "  learning_rate_groups:\n"

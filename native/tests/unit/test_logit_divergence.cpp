@@ -47,7 +47,52 @@ mx::array mean_kl_of_student(const std::vector<mx::array>& arguments) {
   return mixbench::mean_teacher_student_kl(arguments[0], arguments[1]);
 }
 
+// The plain float32 formula the position-loss probe computed before it moved
+// onto this module (#25's private helper, removed in the #26 review).
+mx::array plain_log_softmax_kl(const mx::array& teacher_logits, const mx::array& student_logits,
+                               mx::StreamOrDevice stream) {
+  const mx::array teacher_log_probabilities =
+      mx::subtract(teacher_logits, mx::logsumexp(teacher_logits, -1, true, stream), stream);
+  const mx::array student_log_probabilities =
+      mx::subtract(student_logits, mx::logsumexp(student_logits, -1, true, stream), stream);
+  const mx::array log_ratio = mx::subtract(teacher_log_probabilities, student_log_probabilities, stream);
+  return mx::sum(mx::multiply(mx::exp(teacher_log_probabilities, stream), log_ratio, stream), -1, false, stream);
+}
+
+mx::array scaled_random_logits(const mx::Shape& logit_shape, std::size_t logit_count, unsigned seed,
+                               const mx::Device& device) {
+  return mx::multiply(support::to_device_array(support::random_float_values(logit_count, seed), logit_shape, device),
+                      mx::array(4.0f));
+}
+
 }  // namespace
+
+// Bit-for-bit, not within a tolerance: on float32 logits the shared function
+// runs the same MLX ops in the same order as the plain formula (logits -
+// logsumexp, subtract, exp, multiply, sum) and adds its gradient carrier as
+// c - stop_gradient(c), which is exactly 0 for every finite c. So probe numbers
+// recorded with the old private helper stay comparable to the ones after it.
+TEST_P(LogitDivergenceTest, should_equal_the_plain_log_softmax_formula_bit_for_bit_on_random_vocabulary_logits) {
+  const mx::Shape logit_shape{2, 7, 50257};
+  const std::size_t logit_count = 2 * 7 * 50257;
+  for (const unsigned seed : {11u, 12u, 13u}) {
+    const mx::array teacher = scaled_random_logits(logit_shape, logit_count, seed, GetParam());
+    const mx::array student = scaled_random_logits(logit_shape, logit_count, seed + 100, GetParam());
+    EXPECT_EQ(support::to_host_floats(plain_log_softmax_kl(teacher, student, GetParam())),
+              support::to_host_floats(mixbench::teacher_student_kl_per_position(teacher, student, GetParam())))
+        << "seed " << seed;
+  }
+}
+
+TEST_P(LogitDivergenceTest, should_be_asymmetric_in_teacher_and_student) {
+  const mx::array first = support::to_device_array(support::random_float_values(5, 1), {1, 1, 5}, GetParam());
+  const mx::array second = support::to_device_array(support::random_float_values(5, 2), {1, 1, 5}, GetParam());
+  const float forward = support::to_host_floats(mixbench::teacher_student_kl_per_position(first, second, GetParam()))[0];
+  const float backward = support::to_host_floats(mixbench::teacher_student_kl_per_position(second, first, GetParam()))[0];
+  EXPECT_GT(forward, 0.0f);
+  EXPECT_GT(backward, 0.0f);
+  EXPECT_NE(forward, backward);
+}
 
 TEST_P(LogitDivergenceTest, should_be_exactly_zero_for_identical_logits) {
   const mx::array logits = support::to_device_array(support::random_float_values(2 * 3 * 7, 5), {2, 3, 7}, GetParam());

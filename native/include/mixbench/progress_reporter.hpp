@@ -34,6 +34,13 @@ class ProgressReporter {
   ProgressReporter(const ProgressReporter&) = delete;
   ProgressReporter& operator=(const ProgressReporter&) = delete;
 
+  // Starts the clock now with the job already `starting_fraction` done, as a
+  // resumed run is. The ETA then divides elapsed time by the progress made since
+  // this call, not by the whole fraction. Without a call the job starts at 0 at
+  // the first update. Throws std::invalid_argument outside [0, 1] and
+  // std::logic_error after the first update.
+  void begin_at_fraction(double starting_fraction);
+
   void update(double fraction_complete, const std::string& detail);
 
  private:

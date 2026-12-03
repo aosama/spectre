@@ -5,6 +5,7 @@
 #include <iomanip>
 #include <mutex>
 #include <sstream>
+#include <stdexcept>
 #include <thread>
 #include <utility>
 
@@ -23,12 +24,16 @@ class SteadyProgressClock : public ProgressClock {
   std::chrono::steady_clock::time_point started_ = std::chrono::steady_clock::now();
 };
 
-std::string format_eta(double fraction_complete, double elapsed_seconds) {
-  // At the start there is no rate yet, so a made-up ETA would be a lie.
-  if (fraction_complete <= 0.0 || fraction_complete > 1.0) {
+// The rate is measured on the work done since the clock started, not on the
+// whole fraction: a run resumed at 50% that finishes 1% more in a minute has
+// 49 minutes left, not the half-minute that fraction / elapsed would claim.
+std::string format_eta(double fraction_complete, double starting_fraction, double elapsed_seconds) {
+  const double fraction_this_run = fraction_complete - starting_fraction;
+  // Before any progress there is no rate yet, so a made-up ETA would be a lie.
+  if (fraction_this_run <= 0.0 || fraction_complete > 1.0) {
     return "ETA unknown";
   }
-  const double remaining_seconds = elapsed_seconds / fraction_complete * (1.0 - fraction_complete);
+  const double remaining_seconds = elapsed_seconds / fraction_this_run * (1.0 - fraction_complete);
   const int remaining_whole = static_cast<int>(remaining_seconds);
   const int eta_minutes = remaining_whole / 60;
   const int eta_seconds = remaining_whole % 60;
@@ -56,6 +61,7 @@ struct ProgressReporter::State {
   std::condition_variable wake;
   std::string detail;
   double fraction_complete = 0.0;
+  double starting_fraction = 0.0;
   double started_at = -1.0;
   double last_print_at = -1.0;
   bool stop_thread = false;
@@ -67,9 +73,22 @@ struct ProgressReporter::State {
     std::ostringstream line;
     line << "[heartbeat] " << job_name << " " << std::fixed << std::setprecision(1) << (100.0 * fraction_complete)
          << "% " << detail << " elapsed " << static_cast<int>(elapsed) << "s "
-         << format_eta(fraction_complete, elapsed);
+         << format_eta(fraction_complete, starting_fraction, elapsed);
     write_progress_line(*output, line.str());
     last_print_at = now_seconds;
+  }
+
+  void begin(double fraction) {
+    std::lock_guard<std::mutex> lock(mutex);
+    if (started_at >= 0.0) {
+      throw std::logic_error("a progress reporter's starting fraction must be set before its first update");
+    }
+    if (!(fraction >= 0.0) || fraction > 1.0) {
+      throw std::invalid_argument("a starting fraction must be in [0, 1]");
+    }
+    starting_fraction = fraction;
+    fraction_complete = fraction;
+    started_at = clock->seconds();
   }
 
   void note(double fraction, const std::string& next_detail) {
@@ -140,6 +159,8 @@ ProgressReporter::~ProgressReporter() {
     state_->heartbeat.join();
   }
 }
+
+void ProgressReporter::begin_at_fraction(double starting_fraction) { state_->begin(starting_fraction); }
 
 void ProgressReporter::update(double fraction_complete, const std::string& detail) {
   state_->note(fraction_complete, detail);

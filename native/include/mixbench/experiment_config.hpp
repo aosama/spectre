@@ -64,6 +64,7 @@ struct TrainingRunConfig {
   float attention_dropout = 0;
   // Issue #26. Optional key `learning_rate_groups`; without it, the groups
   // `cotraining` implies (mixer, plus backbone at 1/30 under co-training).
+  // With it, `cotraining` must be false: the groups alone decide what trains.
   std::vector<ScaledLearningRateGroup> learning_rate_groups;
 };
 
@@ -127,7 +128,7 @@ struct GpuProfileConfig {
 // The `tokenize` section, read by mixbench_tokenize (Issue #5, T6.2). The app
 // writes the token-block file that `data.tokens_path` names, so the file the
 // tokenizer writes is the file training and evaluation read.
-struct WikiText2TokenizeConfig {
+struct WikiTextTokenizeConfig {
   std::string vocabulary_path;   // GPT-2 vocab.json
   std::string merges_path;       // GPT-2 merges.txt
   // Train shards in order; their rows are concatenated before the join, as the
@@ -153,7 +154,7 @@ struct ExperimentConfig {
   std::optional<LeakageProbeConfig> leakage;
   std::optional<ScalingBenchmarkConfig> scaling;
   std::optional<GpuProfileConfig> gpu_profile;
-  std::optional<WikiText2TokenizeConfig> tokenize;
+  std::optional<WikiTextTokenizeConfig> tokenize;
   // #25 E0.4: the closeness probes, read by mixbench_probes (probe_config.hpp).
   std::optional<ProbeSuiteConfig> probes;
   // Issue #26: the `distillation` section, read by mixbench_distill.
@@ -178,7 +179,7 @@ const EvaluationConfig& require_evaluation(const ExperimentConfig& experiment);
 const LeakageProbeConfig& require_leakage(const ExperimentConfig& experiment);
 const ScalingBenchmarkConfig& require_scaling(const ExperimentConfig& experiment);
 const GpuProfileConfig& require_gpu_profile(const ExperimentConfig& experiment);
-const WikiText2TokenizeConfig& require_tokenize(const ExperimentConfig& experiment);
+const WikiTextTokenizeConfig& require_tokenize(const ExperimentConfig& experiment);
 const ProbeSuiteConfig& require_probes(const ExperimentConfig& experiment);
 const DistillationConfig& require_distillation(const ExperimentConfig& experiment);
 

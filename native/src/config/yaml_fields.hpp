@@ -35,6 +35,16 @@ double read_optional_double(const YAML::Node& section, const std::string& sectio
 std::string read_optional_text(const YAML::Node& section, const std::string& section_name, const char* key_name,
                                const std::string& fallback);
 
+// An integer >= 1; the optional form returns the fallback when the key is absent.
+int read_positive_int(const YAML::Node& section, const std::string& section_name, const char* key_name);
+int read_optional_positive_int(const YAML::Node& section, const std::string& section_name, const char* key_name,
+                               int fallback);
+// A number in (0, 1], such as an accuracy threshold.
+double read_unit_fraction(const YAML::Node& section, const std::string& section_name, const char* key_name);
+// A non-empty list of integers >= 1.
+std::vector<int> read_positive_int_list(const YAML::Node& section, const std::string& section_name,
+                                        const char* key_name);
+
 // A non-empty list of non-empty strings.
 std::vector<std::string> read_text_list(const YAML::Node& section, const std::string& section_name,
                                         const char* key_name);

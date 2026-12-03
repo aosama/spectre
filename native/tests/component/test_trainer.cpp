@@ -103,6 +103,26 @@ TEST(Trainer, should_resume_from_the_latest_checkpoint_and_finish_the_remaining_
   EXPECT_EQ(resumed_output.str().find("epoch 0 val loss"), std::string::npos) << "epoch 0 must not be re-validated";
 }
 
+// Before the reporter knew the starting fraction, the first heartbeat after a
+// resume at 50% divided ~0 s by 50% and printed "ETA 0m00s".
+TEST(Trainer, should_not_claim_an_eta_at_the_first_heartbeat_after_a_resume_at_half_way) {
+  const support::ScopedTempDirectory run_directory("spectre_trainer_resume_eta");
+  write_tiny_inputs(run_directory.path(), kTrainBlockCount);
+  std::ostringstream first_output;
+  TinyTrainingRecipe first_leg;
+  first_leg.max_epochs = 1;
+  ASSERT_EQ(train_tiny(run_directory.path(), first_leg, first_output).completed_steps, kStepsPerEpoch);
+  std::ostringstream resumed_output;
+  TinyTrainingRecipe second_leg;
+  second_leg.resume = true;
+  train_tiny(run_directory.path(), second_leg, resumed_output);
+  const std::string resumed_log = resumed_output.str();
+  const std::size_t heartbeat_start = resumed_log.find("[heartbeat] train 50.0%");
+  ASSERT_NE(heartbeat_start, std::string::npos) << resumed_log;
+  const std::string first_heartbeat = resumed_log.substr(heartbeat_start, resumed_log.find('\n', heartbeat_start) - heartbeat_start);
+  EXPECT_NE(first_heartbeat.find("ETA unknown"), std::string::npos) << first_heartbeat;
+}
+
 TEST(Trainer, should_stop_before_the_first_step_when_the_time_budget_is_already_spent) {
   const support::ScopedTempDirectory run_directory("spectre_trainer_budget_run");
   write_tiny_inputs(run_directory.path(), kTrainBlockCount);

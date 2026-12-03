@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <filesystem>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 
@@ -37,11 +38,22 @@ const std::string kPositionLoss = R"(position_loss:
     - {label: pretrained, checkpoint_path: ""}
 )";
 
+// The section is read from the experiment document's `probes` node, so each
+// test body is indented under that key.
+mixbench::ProbeSuiteConfig parse_probes(const std::string& section_body) {
+  std::istringstream body_lines(section_body);
+  std::string indented_body;
+  for (std::string body_line; std::getline(body_lines, body_line);) {
+    indented_body += "  " + body_line + "\n";
+  }
+  return mixbench::require_probes(mixbench::parse_experiment_config("probes:\n" + indented_body));
+}
+
 }  // namespace
 
 TEST(ProbeConfig, should_parse_a_suite_with_every_probe) {
   const mixbench::ProbeSuiteConfig suite =
-      mixbench::parse_probe_suite_section(kHeader + "seed: 5\n" + kInduction + kMqar + kPositionLoss);
+      parse_probes(kHeader + "seed: 5\n" + kInduction + kMqar + kPositionLoss);
   EXPECT_EQ(suite.mixer_name, "softmax");
   EXPECT_EQ(suite.seed, 5);
   ASSERT_TRUE(suite.induction && suite.mqar && suite.position_loss);
@@ -55,47 +67,73 @@ TEST(ProbeConfig, should_parse_a_suite_with_every_probe) {
 }
 
 TEST(ProbeConfig, should_default_the_seed_and_accept_a_single_probe) {
-  const mixbench::ProbeSuiteConfig suite = mixbench::parse_probe_suite_section(kHeader + kMqar);
+  const mixbench::ProbeSuiteConfig suite = parse_probes(kHeader + kMqar);
   EXPECT_EQ(suite.seed, 1);
   EXPECT_FALSE(suite.induction);
   EXPECT_TRUE(suite.mqar);
 }
 
 TEST(ProbeConfig, should_reject_a_suite_that_asks_for_no_probe) {
-  EXPECT_THROW(mixbench::parse_probe_suite_section(kHeader), std::invalid_argument);
+  EXPECT_THROW(parse_probes(kHeader), std::invalid_argument);
 }
 
 TEST(ProbeConfig, should_reject_unknown_and_missing_keys) {
-  EXPECT_THROW(mixbench::parse_probe_suite_section(kHeader + "sed: 5\n" + kMqar), std::invalid_argument);
-  EXPECT_THROW(mixbench::parse_probe_suite_section("mixer: softmax\n" + kMqar), std::invalid_argument);
-  EXPECT_THROW(mixbench::parse_probe_suite_section(kHeader + "induction:\n  sequence_count: 4\n"), std::invalid_argument);
-  EXPECT_THROW(mixbench::parse_probe_suite_section(kHeader + "mqar:\n  pair_counts: [4]\n  bogus: 1\n"),
+  EXPECT_THROW(parse_probes(kHeader + "sed: 5\n" + kMqar), std::invalid_argument);
+  EXPECT_THROW(parse_probes("mixer: softmax\n" + kMqar), std::invalid_argument);
+  EXPECT_THROW(parse_probes(kHeader + "induction:\n  sequence_count: 4\n"), std::invalid_argument);
+  EXPECT_THROW(parse_probes(kHeader + "mqar:\n  pair_counts: [4]\n  bogus: 1\n"),
                std::invalid_argument);
 }
 
 TEST(ProbeConfig, should_reject_out_of_range_values) {
   const std::string bad_repeat_length = "induction:\n  sequence_count: 4\n  repeat_lengths: [1]\n  micro_batch: 1\n";
-  EXPECT_THROW(mixbench::parse_probe_suite_section(kHeader + bad_repeat_length), std::invalid_argument);
+  EXPECT_THROW(parse_probes(kHeader + bad_repeat_length), std::invalid_argument);
   const std::string zero_micro_batch = "induction:\n  sequence_count: 4\n  repeat_lengths: [4]\n  micro_batch: 0\n";
-  EXPECT_THROW(mixbench::parse_probe_suite_section(kHeader + zero_micro_batch), std::invalid_argument);
+  EXPECT_THROW(parse_probes(kHeader + zero_micro_batch), std::invalid_argument);
   const std::string unsorted_edges = "position_loss:\n  split: test\n  block_count: 1\n  micro_batch: 1\n  bucket_edges: [256, 64]\n";
-  EXPECT_THROW(mixbench::parse_probe_suite_section(kHeader + unsorted_edges), std::invalid_argument);
+  EXPECT_THROW(parse_probes(kHeader + unsorted_edges), std::invalid_argument);
   const std::string bad_split = "position_loss:\n  split: holdout\n  block_count: 1\n  micro_batch: 1\n  bucket_edges: [64]\n";
-  EXPECT_THROW(mixbench::parse_probe_suite_section(kHeader + bad_split), std::invalid_argument);
+  EXPECT_THROW(parse_probes(kHeader + bad_split), std::invalid_argument);
 }
 
 TEST(ProbeConfig, should_reject_a_control_or_gate_naming_a_length_the_run_does_not_measure) {
   std::string control_outside_lengths = kInduction;
   control_outside_lengths.replace(control_outside_lengths.find("256, 511"), 8, "128, 511");
-  EXPECT_THROW(mixbench::parse_probe_suite_section(kHeader + control_outside_lengths), std::invalid_argument);
+  EXPECT_THROW(parse_probes(kHeader + control_outside_lengths), std::invalid_argument);
   std::string gate_outside_pairs = kMqar;
   gate_outside_pairs.replace(gate_outside_pairs.find("informative_pair_count: 16"), 26, "informative_pair_count: 8");
-  EXPECT_THROW(mixbench::parse_probe_suite_section(kHeader + gate_outside_pairs), std::invalid_argument);
+  EXPECT_THROW(parse_probes(kHeader + gate_outside_pairs), std::invalid_argument);
+}
+
+// Before, a too-long probe length loaded fine and failed only in the forward
+// pass, after every earlier probe of the suite had run.
+TEST(ProbeConfig, should_reject_induction_and_mqar_sequences_longer_than_the_context_at_load) {
+  std::string too_long_repeat = kInduction;
+  too_long_repeat.replace(too_long_repeat.find("256, 511"), 8, "256, 512");
+  too_long_repeat.erase(too_long_repeat.find("  negative_control"));
+  EXPECT_THROW(parse_probes(kHeader + too_long_repeat), std::invalid_argument) << "2 * 512 + 1 = 1025 > 1024";
+  std::string too_many_pairs = kMqar;
+  too_many_pairs.replace(too_many_pairs.find("[4, 16, 64]"), 11, "[4, 16, 448]");
+  EXPECT_THROW(parse_probes(kHeader + too_many_pairs), std::invalid_argument) << "1 + 896 + 128 = 1025 > 1024";
+  EXPECT_THROW(parse_probes(kHeader + "context_length: 128\n" + kMqar), std::invalid_argument)
+      << "64 pairs and 64 queries need 257 tokens";
+  EXPECT_THROW(parse_probes(kHeader + "context_length: 0\n" + kMqar), std::invalid_argument);
+}
+
+TEST(ProbeConfig, should_accept_sequences_that_exactly_fill_the_context) {
+  const mixbench::ProbeSuiteConfig default_context = parse_probes(kHeader + kInduction);
+  EXPECT_EQ(default_context.context_length, 1024) << "GPT-2 small's position table is the default";
+  EXPECT_EQ(default_context.induction->repeat_lengths.back(), 511) << "2 * 511 + 1 = 1023 fits";
+  std::string full_pairs = kMqar;
+  full_pairs.replace(full_pairs.find("[4, 16, 64]"), 11, "[4, 16, 447]");
+  EXPECT_EQ(parse_probes(kHeader + full_pairs).mqar->pair_counts.back(), 447) << "1 + 894 + 128 = 1023 fits";
+  EXPECT_EQ(parse_probes(kHeader + "context_length: 257\n" + kMqar).context_length, 257)
+      << "64 pairs and 64 queries take exactly 257 tokens";
 }
 
 TEST(ProbeConfig, should_reject_text_that_is_not_a_mapping) {
-  EXPECT_THROW(mixbench::parse_probe_suite_section("- a\n- b\n"), std::invalid_argument);
-  EXPECT_THROW(mixbench::parse_probe_suite_section("mixer: [unterminated"), std::invalid_argument);
+  EXPECT_THROW(parse_probes("- a\n- b\n"), std::invalid_argument);
+  EXPECT_THROW(parse_probes("mixer: [unterminated"), std::invalid_argument);
 }
 
 TEST(ProbeConfig, should_load_through_the_experiment_file_and_reject_a_bad_section_there) {

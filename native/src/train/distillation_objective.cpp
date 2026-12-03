@@ -101,9 +101,10 @@ std::vector<mx::array> StudentDistillationLoss::operator()(const std::vector<mx:
     unscaled_loss = whole_model_loss(parameters);
   }
   const mx::array scale = mx::array(static_cast<float>(inputs_.stage->loss_scale));
-  std::vector<mx::array> outputs = {mx::multiply(unscaled_loss, scale, inputs_.stream), unscaled_loss};
-  outputs.insert(outputs.end(), layer_losses.begin(), layer_losses.end());
-  return outputs;
+  // Order is the contract with distillation_step.cpp: scaled loss (differentiated), unscaled loss, layer losses.
+  std::vector<mx::array> objective_losses = {mx::multiply(unscaled_loss, scale, inputs_.stream), unscaled_loss};
+  objective_losses.insert(objective_losses.end(), layer_losses.begin(), layer_losses.end());
+  return objective_losses;
 }
 
 }  // namespace mixbench

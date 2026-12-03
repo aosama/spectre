@@ -95,6 +95,48 @@ std::string read_optional_text(const YAML::Node& section, const std::string& sec
   return section[key_name] ? read_text(section, section_name, key_name) : fallback;
 }
 
+int read_positive_int(const YAML::Node& section, const std::string& section_name, const char* key_name) {
+  const int configured_count = read_int(section, section_name, key_name);
+  if (configured_count < 1) {
+    throw std::invalid_argument(section_name + " key '" + key_name + "' must be positive, got " +
+                                std::to_string(configured_count));
+  }
+  return configured_count;
+}
+
+int read_optional_positive_int(const YAML::Node& section, const std::string& section_name, const char* key_name,
+                               int fallback) {
+  return section[key_name] ? read_positive_int(section, section_name, key_name) : fallback;
+}
+
+double read_unit_fraction(const YAML::Node& section, const std::string& section_name, const char* key_name) {
+  const double configured_fraction = read_double(section, section_name, key_name);
+  if (!(configured_fraction > 0.0) || configured_fraction > 1.0) {
+    throw std::invalid_argument(section_name + " key '" + key_name + "' must be in (0, 1]");
+  }
+  return configured_fraction;
+}
+
+std::vector<int> read_positive_int_list(const YAML::Node& section, const std::string& section_name,
+                                        const char* key_name) {
+  const YAML::Node list_node = require_key(section, section_name, key_name);
+  if (!list_node.IsSequence() || list_node.size() == 0) {
+    throw std::invalid_argument(section_name + " key '" + key_name + "' must be a non-empty list");
+  }
+  std::vector<int> configured_counts;
+  for (const YAML::Node& entry : list_node) {
+    try {
+      configured_counts.push_back(entry.as<int>());
+    } catch (const YAML::Exception&) {
+      throw std::invalid_argument(section_name + " key '" + key_name + "' must list integers");
+    }
+    if (configured_counts.back() < 1) {
+      throw std::invalid_argument(section_name + " key '" + key_name + "' must list positive integers");
+    }
+  }
+  return configured_counts;
+}
+
 std::vector<std::string> read_text_list(const YAML::Node& section, const std::string& section_name,
                                         const char* key_name) {
   const YAML::Node list_node = require_key(section, section_name, key_name);

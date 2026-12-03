@@ -11,6 +11,7 @@
 #include <yaml-cpp/yaml.h>
 
 #include "distillation_section.hpp"
+#include "probe_section.hpp"
 #include "yaml_fields.hpp"
 
 
@@ -273,7 +274,15 @@ TrainingRunConfig read_training(const YAML::Node& section) {
   training.embedding_dropout = read_dropout(section, "embedding_dropout");
   training.residual_dropout = read_dropout(section, "residual_dropout");
   training.attention_dropout = read_dropout(section, "attention_dropout");
-  // Issue #26: without the key, the groups `cotraining` always implied.
+  // Issue #26: without the key, the groups `cotraining` always implied. With
+  // explicit groups, the groups alone say what trains, so `cotraining: true`
+  // would be a second, silently ignored answer: it is refused instead.
+  if (section["learning_rate_groups"] && training.cotraining) {
+    throw std::invalid_argument(
+        "training sets both cotraining: true and learning_rate_groups; the groups decide what trains, so set "
+        "cotraining: false and add a group that selects the backbone (for example "
+        "{name: backbone, select: [backbone], learning_rate_scale: 0.0333})");
+  }
   training.learning_rate_groups = section["learning_rate_groups"]
                                       ? yaml_fields::read_scaled_learning_rate_groups(section["learning_rate_groups"])
                                       : default_scaled_learning_rate_groups(training.cotraining);
@@ -465,9 +474,9 @@ std::vector<std::string> read_train_parquet_paths(const YAML::Node& section) {
   return yaml_fields::read_text_list(section, "tokenize", "train_parquet_paths");
 }
 
-WikiText2TokenizeConfig read_tokenize(const YAML::Node& section) {
+WikiTextTokenizeConfig read_tokenize(const YAML::Node& section) {
   reject_unknown_keys(section, "tokenize", kTokenizeKeys);
-  WikiText2TokenizeConfig tokenize;
+  WikiTextTokenizeConfig tokenize;
   tokenize.vocabulary_path = read_non_empty_text(section, "tokenize", "vocabulary_path");
   tokenize.merges_path = read_non_empty_text(section, "tokenize", "merges_path");
   tokenize.train_parquet_paths = read_train_parquet_paths(section);
@@ -542,7 +551,7 @@ ExperimentConfig parse_experiment_config(const std::string& yaml_text) {
     experiment.tokenize = read_tokenize(require_mapping(document, "tokenize"));
   }
   if (document["probes"]) {
-    experiment.probes = parse_probe_suite_section(YAML::Dump(require_mapping(document, "probes")));
+    experiment.probes = read_probe_suite_section(require_mapping(document, "probes"));
   }
   // Issue #26: the section's own reader lives in distillation_section.cpp.
   if (document["distillation"]) {
@@ -593,7 +602,7 @@ const GpuProfileConfig& require_gpu_profile(const ExperimentConfig& experiment) 
   return require_section(experiment.gpu_profile, "gpu_profile");
 }
 
-const WikiText2TokenizeConfig& require_tokenize(const ExperimentConfig& experiment) {
+const WikiTextTokenizeConfig& require_tokenize(const ExperimentConfig& experiment) {
   return require_section(experiment.tokenize, "tokenize");
 }
 

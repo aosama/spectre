@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <filesystem>
 #include <sstream>
 #include <stdexcept>
@@ -51,6 +52,10 @@ struct TinyDistillationRecipe {
   int stop_after_steps = 0;
   int save_every_steps = 1;
   double wall_clock_budget_seconds = 600.0;
+  int micro_batch = 2;
+  int accumulation_steps = 2;
+  int seed = 5;
+  std::string run_name = "tiny";
 };
 
 std::string tiny_distillation_yaml(const std::filesystem::path& run_directory, const TinyDistillationRecipe& recipe) {
@@ -59,10 +64,11 @@ std::string tiny_distillation_yaml(const std::filesystem::path& run_directory, c
             << "gpt2:\n  head_count: 2\n  weights_path: " << (run_directory / "weights.safetensors").string() << "\n"
             << "data:\n  tokens_path: " << (run_directory / "tokens.safetensors").string() << "\n"
             << "distillation:\n  student:\n    mixer: softmax\n" << recipe.student_extra_yaml
-            << "  micro_batch: 2\n  accumulation_steps: 2\n  seed: 5\n"
+            << "  micro_batch: " << recipe.micro_batch << "\n  accumulation_steps: " << recipe.accumulation_steps
+            << "\n  seed: " << recipe.seed << "\n"
             << "  resume: " << (recipe.resume ? "true" : "false") << "\n"
             << "  checkpoint_directory: " << (run_directory / "checkpoints").string() << "\n"
-            << "  run_name: tiny\n  save_every_steps: " << recipe.save_every_steps << "\n"
+            << "  run_name: " << recipe.run_name << "\n  save_every_steps: " << recipe.save_every_steps << "\n"
             << "  wall_clock_budget_seconds: " << recipe.wall_clock_budget_seconds
             << "\n  stop_after_steps: " << recipe.stop_after_steps << "\n"
             << "  stages:\n" << recipe.stages_yaml;
@@ -111,6 +117,53 @@ void expect_same_student(const std::filesystem::path& expected_file, const std::
     EXPECT_EQ(support::to_host_floats(actual.parameters.at(parameter_name)), support::to_host_floats(parameter))
         << parameter_name;
   }
+}
+
+// The latest checkpoint carries the optimizer too: a resume that restored the
+// parameters but drifted the Adam moments would pass a parameter-only check
+// for a step or two and then diverge.
+void expect_same_moments(const std::filesystem::path& expected_file, const std::filesystem::path& actual_file) {
+  const mixbench::TrainingCheckpoint expected = mixbench::load_training_checkpoint(expected_file);
+  const mixbench::TrainingCheckpoint actual = mixbench::load_training_checkpoint(actual_file);
+  EXPECT_EQ(actual.completed_steps, expected.completed_steps);
+  ASSERT_FALSE(expected.moments.by_name.empty());
+  ASSERT_EQ(actual.moments.by_name.size(), expected.moments.by_name.size());
+  for (const auto& [parameter_name, moment] : expected.moments.by_name) {
+    const mixbench::AdamMoment& actual_moment = actual.moments.by_name.at(parameter_name);
+    EXPECT_EQ(support::to_host_floats(actual_moment.first_moment), support::to_host_floats(moment.first_moment))
+        << parameter_name;
+    EXPECT_EQ(support::to_host_floats(actual_moment.second_moment), support::to_host_floats(moment.second_moment))
+        << parameter_name;
+  }
+}
+
+std::filesystem::path latest_checkpoint_of(const std::filesystem::path& run_directory) {
+  return run_directory / "checkpoints" / "tiny.latest.safetensors";
+}
+
+void expect_resume_rejected(const std::filesystem::path& run_directory, const TinyDistillationRecipe& recipe,
+                            const std::string& expected_fragment) {
+  std::ostringstream output;
+  try {
+    distill_tiny(run_directory, recipe, output);
+    FAIL() << "expected the resume to be refused mentioning '" << expected_fragment << "'";
+  } catch (const std::invalid_argument& error) {
+    EXPECT_NE(std::string(error.what()).find(expected_fragment), std::string::npos) << error.what();
+  }
+}
+
+// Every "tok/s <number>" field of the step log lines, in order.
+std::vector<double> logged_tokens_per_second(const std::string& log_text) {
+  const std::string field_label = " tok/s ";
+  std::vector<double> rates;
+  for (std::size_t label_at = log_text.find(field_label); label_at != std::string::npos;
+       label_at = log_text.find(field_label, label_at + field_label.size())) {
+    std::istringstream rate_text(log_text.substr(label_at + field_label.size(), 32));
+    double tokens_per_second = std::nan("");
+    rate_text >> tokens_per_second;
+    rates.push_back(tokens_per_second);
+  }
+  return rates;
 }
 
 }  // namespace
@@ -194,6 +247,151 @@ TEST(Distillation, should_resume_in_the_middle_of_a_stage_bit_identically) {
   EXPECT_EQ(finished.completed_steps, 7);
   expect_same_student(straight_directory.path() / "checkpoints" / "tiny.stage-B.safetensors",
                       resumed_directory.path() / "checkpoints" / "tiny.stage-B.safetensors");
+  expect_same_moments(latest_checkpoint_of(straight_directory.path()), latest_checkpoint_of(resumed_directory.path()));
+}
+
+// Stopped exactly at the end of stage A, the resume takes the stage-boundary
+// branch: no moments carry over and stage B starts its optimizer fresh.
+TEST(Distillation, should_resume_at_a_stage_boundary_bit_identically_with_fresh_moments) {
+  const support::ScopedTempDirectory straight_directory("mixbench_distill_boundary_straight");
+  const support::ScopedTempDirectory resumed_directory("mixbench_distill_boundary_resumed");
+  write_tiny_inputs(straight_directory.path());
+  write_tiny_inputs(resumed_directory.path());
+  TinyDistillationRecipe recipe;
+  recipe.stages_yaml = layer_matching_stage("A", "before_output_projection", 3, 1e-2) +
+                       whole_model_stage("B", "logit_kl", 3, true, "      residual_dropout: 0.1\n");
+  std::ostringstream output;
+  ASSERT_EQ(distill_tiny(straight_directory.path(), recipe, output).completed_steps, 6);
+  recipe.stop_after_steps = 3;
+  ASSERT_EQ(distill_tiny(resumed_directory.path(), recipe, output).completed_steps, 3);
+  recipe.resume = true;
+  recipe.stop_after_steps = 0;
+  std::ostringstream resumed_output;
+  const mixbench::DistillationReport finished = distill_tiny(resumed_directory.path(), recipe, resumed_output);
+  EXPECT_EQ(finished.completed_steps, 6);
+  ASSERT_EQ(finished.stages.size(), 1u) << "only stage B runs after the boundary";
+  EXPECT_NE(resumed_output.str().find("stage B (logit_kl) steps 3, 32 tokens per step, starting at step 0"),
+            std::string::npos);
+  expect_same_student(straight_directory.path() / "checkpoints" / "tiny.stage-B.safetensors",
+                      resumed_directory.path() / "checkpoints" / "tiny.stage-B.safetensors");
+  expect_same_moments(latest_checkpoint_of(straight_directory.path()), latest_checkpoint_of(resumed_directory.path()));
+}
+
+// Before the fix, a stop landing right after a stage's last step drained the
+// already-drained stage meter and overwrote the closed stage's rate with 0.
+TEST(Distillation, should_keep_a_finished_stage_tokens_per_second_when_the_stop_lands_on_its_last_step) {
+  const support::ScopedTempDirectory run_directory("mixbench_distill_stop_at_boundary");
+  write_tiny_inputs(run_directory.path());
+  TinyDistillationRecipe recipe;
+  recipe.stages_yaml = layer_matching_stage("A", "after_output_projection", 2, 1e-3) +
+                       whole_model_stage("B", "logit_kl", 2, true);
+  recipe.stop_after_steps = 2;
+  std::ostringstream output;
+  const mixbench::DistillationReport report = distill_tiny(run_directory.path(), recipe, output);
+  EXPECT_EQ(report.stop_reason, "stop_after_steps");
+  ASSERT_EQ(report.stages.size(), 1u);
+  EXPECT_GT(stage_report(report, "A").tokens_per_second, 0.0);
+  EXPECT_EQ(output.str().find("saved tiny.latest.safetensors at global step"), std::string::npos)
+      << "the stage end already saved the latest checkpoint";
+}
+
+TEST(Distillation, should_record_a_stopped_stage_tokens_per_second_in_the_middle_of_a_stage) {
+  const support::ScopedTempDirectory run_directory("mixbench_distill_stop_mid_stage");
+  write_tiny_inputs(run_directory.path());
+  TinyDistillationRecipe recipe;
+  recipe.stages_yaml = layer_matching_stage("A", "after_output_projection", 3, 1e-3);
+  recipe.stop_after_steps = 2;
+  std::ostringstream output;
+  const mixbench::DistillationReport report = distill_tiny(run_directory.path(), recipe, output);
+  EXPECT_GT(stage_report(report, "A").tokens_per_second, 0.0);
+  EXPECT_NE(output.str().find("saved tiny.latest.safetensors at global step 2"), std::string::npos);
+}
+
+TEST(Distillation, should_refuse_a_mid_stage_resume_whose_seed_batch_shape_or_learning_rates_changed) {
+  const support::ScopedTempDirectory run_directory("mixbench_distill_identity");
+  write_tiny_inputs(run_directory.path());
+  TinyDistillationRecipe recipe;
+  recipe.stages_yaml = whole_model_stage("B", "logit_kl", 4, true);
+  recipe.stop_after_steps = 2;
+  std::ostringstream output;
+  distill_tiny(run_directory.path(), recipe, output);
+  recipe.resume = true;
+  TinyDistillationRecipe changed_seed = recipe;
+  changed_seed.seed = 6;
+  expect_resume_rejected(run_directory.path(), changed_seed, "seed '5' but the config has '6'");
+  TinyDistillationRecipe changed_micro_batch = recipe;
+  changed_micro_batch.micro_batch = 1;
+  expect_resume_rejected(run_directory.path(), changed_micro_batch, "micro_batch");
+  TinyDistillationRecipe changed_accumulation = recipe;
+  changed_accumulation.accumulation_steps = 4;
+  expect_resume_rejected(run_directory.path(), changed_accumulation, "accumulation_steps");
+  TinyDistillationRecipe changed_rates = recipe;
+  changed_rates.stages_yaml.replace(changed_rates.stages_yaml.find("peak: 1.0e-4"), 12, "peak: 2.0e-4");
+  expect_resume_rejected(run_directory.path(), changed_rates, "learning-rate groups of stage 'B'");
+}
+
+TEST(Distillation, should_refuse_a_resume_from_another_run_or_with_a_missing_adam_moment) {
+  const support::ScopedTempDirectory run_directory("mixbench_distill_moments");
+  write_tiny_inputs(run_directory.path());
+  TinyDistillationRecipe recipe;
+  recipe.stages_yaml = whole_model_stage("B", "logit_kl", 4, true);
+  recipe.stop_after_steps = 2;
+  std::ostringstream output;
+  distill_tiny(run_directory.path(), recipe, output);
+  recipe.resume = true;
+  const std::filesystem::path checkpoints = run_directory.path() / "checkpoints";
+  std::filesystem::copy_file(checkpoints / "tiny.latest.safetensors", checkpoints / "other.latest.safetensors");
+  TinyDistillationRecipe other_run = recipe;
+  other_run.run_name = "other";
+  expect_resume_rejected(run_directory.path(), other_run, "belongs to run 'tiny'");
+  mixbench::TrainingCheckpoint checkpoint = mixbench::load_training_checkpoint(checkpoints / "tiny.latest.safetensors");
+  checkpoint.moments.by_name.erase(checkpoint.moments.by_name.begin());
+  mixbench::save_training_checkpoint(checkpoints / "tiny.latest.safetensors", checkpoint);
+  expect_resume_rejected(run_directory.path(), recipe, "no Adam moment for trainable tensor");
+}
+
+// Before the fix, the resumed run started with a NaN validation loss and its
+// next save, made before any validation, overwrote the recorded value with NaN.
+TEST(Distillation, should_carry_the_last_validation_loss_across_a_resume) {
+  const support::ScopedTempDirectory run_directory("mixbench_distill_validation_loss");
+  write_tiny_inputs(run_directory.path());
+  TinyDistillationRecipe recipe;
+  recipe.stages_yaml = whole_model_stage("C", "cross_entropy", 6, true, "      validate_every_steps: 2\n");
+  recipe.stop_after_steps = 2;
+  std::ostringstream output;
+  distill_tiny(run_directory.path(), recipe, output);
+  const double validated_loss =
+      mixbench::load_training_checkpoint(latest_checkpoint_of(run_directory.path())).best_validation_loss;
+  ASSERT_TRUE(std::isfinite(validated_loss));
+  recipe.resume = true;
+  recipe.stop_after_steps = 1;
+  distill_tiny(run_directory.path(), recipe, output);
+  const mixbench::TrainingCheckpoint after_resume =
+      mixbench::load_training_checkpoint(latest_checkpoint_of(run_directory.path()));
+  EXPECT_EQ(after_resume.completed_steps, 3);
+  EXPECT_DOUBLE_EQ(after_resume.best_validation_loss, validated_loss);
+}
+
+// Before the reporter knew the starting fraction, the first heartbeat after a
+// resume divided ~0 s by the whole fraction done and printed "ETA 0m00s".
+TEST(Distillation, should_not_claim_an_eta_at_the_first_heartbeat_after_a_resume) {
+  const support::ScopedTempDirectory run_directory("mixbench_distill_resume_eta");
+  write_tiny_inputs(run_directory.path());
+  TinyDistillationRecipe recipe;
+  recipe.stages_yaml = whole_model_stage("C", "cross_entropy", 4, true);
+  recipe.stop_after_steps = 2;
+  std::ostringstream first_output;
+  ASSERT_EQ(distill_tiny(run_directory.path(), recipe, first_output).completed_steps, 2);
+  recipe.resume = true;
+  recipe.stop_after_steps = 0;
+  std::ostringstream resumed_output;
+  distill_tiny(run_directory.path(), recipe, resumed_output);
+  const std::string resumed_log = resumed_output.str();
+  const std::size_t heartbeat_start = resumed_log.find("[heartbeat] distill 50.0%");
+  ASSERT_NE(heartbeat_start, std::string::npos) << resumed_log;
+  const std::string first_heartbeat =
+      resumed_log.substr(heartbeat_start, resumed_log.find('\n', heartbeat_start) - heartbeat_start);
+  EXPECT_NE(first_heartbeat.find("ETA unknown"), std::string::npos) << first_heartbeat;
 }
 
 TEST(Distillation, should_log_tokens_per_second_and_validate_every_n_steps_and_at_the_stage_end) {
@@ -206,7 +404,13 @@ TEST(Distillation, should_log_tokens_per_second_and_validate_every_n_steps_and_a
   distill_tiny(run_directory.path(), recipe, output);
   const std::string log_text = output.str();
   EXPECT_NE(log_text.find("tokens per step"), std::string::npos);
-  EXPECT_NE(log_text.find("tok/s"), std::string::npos);
+  // The label alone would pass with "tok/s 0" or "tok/s nan"; every logged rate must be a real throughput.
+  const std::vector<double> rates = logged_tokens_per_second(log_text);
+  ASSERT_FALSE(rates.empty()) << log_text;
+  for (const double tokens_per_second : rates) {
+    EXPECT_TRUE(std::isfinite(tokens_per_second)) << log_text;
+    EXPECT_GT(tokens_per_second, 0.0) << log_text;
+  }
   EXPECT_NE(log_text.find("stage C step 2 val"), std::string::npos);
   EXPECT_NE(log_text.find("stage C step 4 val"), std::string::npos);
   EXPECT_NE(log_text.find("stage C step 5 val"), std::string::npos) << "the stage end always validates";
