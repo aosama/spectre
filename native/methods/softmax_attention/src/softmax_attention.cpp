@@ -7,6 +7,7 @@
 #include "mixbench/affine.hpp"
 #include "mixbench/dropout.hpp"
 #include "mixbench/gpt2_architecture.hpp"
+#include "mixbench/softmax_attention/softmax_reinitialization.hpp"
 
 namespace mx = mlx::core;
 
@@ -34,25 +35,25 @@ mx::array heads_of_third(const mx::array& query_key_value, int third, int head_c
 }
 
 mx::array fused_causal_attention(const mx::array& queries, const mx::array& keys, const mx::array& values,
-                                 float scale, mx::StreamOrDevice stream) {
+                                 float score_scaling_factor, mx::StreamOrDevice stream) {
   // window_size -1 is "no sliding window". The installed MLX puts that argument
   // before mask_mode; force_fused stays off so the CPU runs the reference kernel.
-  return mx::fast::scaled_dot_product_attention(queries, keys, values, scale, /*window_size=*/-1, "causal",
-                                                std::nullopt, std::nullopt, /*force_fused=*/false, stream);
+  return mx::fast::scaled_dot_product_attention(queries, keys, values, score_scaling_factor, /*window_size=*/-1,
+                                                "causal", std::nullopt, std::nullopt, /*force_fused=*/false, stream);
 }
 
 mx::array manual_causal_attention(const mx::array& queries, const mx::array& keys, const mx::array& values,
-                                  float scale, float attention_dropout_probability, bool is_training,
+                                  float score_scaling_factor, float attention_dropout_probability, bool is_training,
                                   mx::StreamOrDevice stream) {
   const int sequence_length = queries.shape(2);
   mx::array scores = mx::matmul(queries, mx::swapaxes(keys, -1, -2, stream), stream);
-  scores = mx::multiply(scores, mx::array(scale), stream);
+  scores = mx::multiply(scores, mx::array(score_scaling_factor), stream);
   const mx::array query_index = mx::reshape(mx::arange(sequence_length, stream), {sequence_length, 1});
   const mx::array key_index = mx::reshape(mx::arange(sequence_length, stream), {1, sequence_length});
   const mx::array can_attend = mx::greater_equal(query_index, key_index, stream);
   // finfo.min matches the MLX causal fallback. A hard -inf is a different softmax input.
-  const float lowest = static_cast<float>(mx::finfo(scores.dtype()).min);
-  scores = mx::where(can_attend, scores, mx::array(lowest), stream);
+  const float masked_score_floor = static_cast<float>(mx::finfo(scores.dtype()).min);
+  scores = mx::where(can_attend, scores, mx::array(masked_score_floor), stream);
   mx::array weights = mx::softmax(scores, -1, /*precise=*/true, stream);
   weights = apply_dropout(weights, attention_dropout_probability, is_training, stream);
   return mx::matmul(weights, values, stream);
@@ -84,14 +85,16 @@ mx::array merge_attention_heads(const mx::array& head_states, mx::StreamOrDevice
   return mx::reshape(token_major, {batch_size, sequence_length, head_count * head_width}, stream);
 }
 
-mx::array causal_attention_over_heads(const AttentionHeads& heads, float attention_dropout_probability,
+mx::array causal_attention_over_heads(const AttentionHeads& attention_heads, float attention_dropout_probability,
                                       bool is_training, mx::StreamOrDevice stream) {
-  const float scale = 1.0f / std::sqrt(static_cast<float>(heads.queries.shape(3)));
+  const float score_scaling_factor = 1.0f / std::sqrt(static_cast<float>(attention_heads.queries.shape(3)));
   const bool use_fused_attention = attention_dropout_probability == 0.0f;
-  return use_fused_attention
-             ? fused_causal_attention(heads.queries, heads.keys, heads.values, scale, stream)
-             : manual_causal_attention(heads.queries, heads.keys, heads.values, scale, attention_dropout_probability,
-                                       is_training, stream);
+  const mx::array& queries = attention_heads.queries;
+  const mx::array& keys = attention_heads.keys;
+  const mx::array& values = attention_heads.values;
+  return use_fused_attention ? fused_causal_attention(queries, keys, values, score_scaling_factor, stream)
+                            : manual_causal_attention(queries, keys, values, score_scaling_factor,
+                                                      attention_dropout_probability, is_training, stream);
 }
 
 mx::array softmax_causal_attention(const mx::array& query_key_value_weight, const mx::array& query_key_value_bias,
@@ -99,9 +102,9 @@ mx::array softmax_causal_attention(const mx::array& query_key_value_weight, cons
                                    const mx::array& normalized_hidden, int head_count,
                                    float attention_dropout_probability, bool is_training,
                                    mx::StreamOrDevice stream) {
-  const AttentionHeads heads =
+  const AttentionHeads attention_heads =
       project_attention_heads(query_key_value_weight, query_key_value_bias, normalized_hidden, head_count, stream);
-  const mx::array mixed_heads = causal_attention_over_heads(heads, attention_dropout_probability, is_training, stream);
+  const mx::array mixed_heads = causal_attention_over_heads(attention_heads, attention_dropout_probability, is_training, stream);
   return affine(merge_attention_heads(mixed_heads, stream), output_weight, output_bias, stream);
 }
 
