@@ -95,6 +95,7 @@ set(MIXBENCH_TEST_DEFINITIONS "")
 set(MIXBENCH_TEST_LIBRARIES "")
 include(methods/softmax_attention/method.cmake)
 include(methods/spectre/method.cmake)
+include(methods/hedgehog_linear_attention/method.cmake)
 
 # The scaling benchmark (T4.2) and the layer it shares with the GPU kernel
 # profile (T4.3) are not attention methods, so they live under src/bench and are

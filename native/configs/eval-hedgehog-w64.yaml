@@ -1,0 +1,24 @@
+# E1 (#27): WikiText-2 test perplexity of GPT-2 small with every attention block swapped for
+# Hedgehog + a 64-token window. With checkpoint_path empty this is the zero-shot swapped model
+# (pretrained Q/K/V/O, untrained feature maps, gamma = 0.1). After training, point checkpoint_path
+# at checkpoints/hedgehog-w64-frozen.best.safetensors (run_name of train-hedgehog-w64.yaml).
+#
+# Run:  native/build/dev-local/mixbench_eval --config native/configs/eval-hedgehog-w64.yaml
+compute:
+  device: gpu
+  matmul_precision: float32
+gpt2:
+  head_count: 12
+  weights_path: weights/gpt2-small.safetensors
+data:
+  tokens_path: data/wikitext2-gpt2-tokens.safetensors
+methods:
+  hedgehog:
+    window_size: 64
+    feature_map_init: kaiming
+    window_gate_initial_value: 0.1
+eval:
+  mixer: hedgehog
+  split: test
+  micro_batch: 8
+  checkpoint_path: ""

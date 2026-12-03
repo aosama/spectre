@@ -1,0 +1,28 @@
+# E1 (#27) scaling case for the Hedgehog mixer (w = 64): forward + backward time and peak
+# memory at growing lengths, next to softmax as the comparison curve. Expected: time and memory
+# linear in N for N >= 512 (slope about 1.0), because the window work is N * 2w and the linear
+# state is (N / w) * 128 * 64 per head. Kept out of bench-scaling.yaml so the SPECTRE sweep and
+# this one can be run and recorded separately.
+#
+# Run:  native/build/dev-local/mixbench_scaling --config native/configs/bench-scaling-hedgehog.yaml
+# Writes scaling.csv and scaling.md into output_directory.
+compute:
+  device: gpu
+scaling:
+  sequence_lengths: [512, 1024, 2048, 4096, 8192, 16384, 32768, 65536]
+  batch_size: 1
+  d_model: 768
+  head_count: 12
+  warmup_runs: 2
+  timed_runs: 5
+  output_directory: runs/scaling-hedgehog
+  cases:
+    - label: "hedgehog w=64"
+      mixer: hedgehog
+      maximum_time_slope: 1.15
+      settings:
+        window_size: 64
+        feature_map_init: kaiming
+        window_gate_initial_value: 0.1
+    - label: "softmax attention"
+      mixer: softmax

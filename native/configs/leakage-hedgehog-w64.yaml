@@ -1,0 +1,24 @@
+# E1 (#27): causality probe (Tests A-E) on the Hedgehog mixer. Every new method has to pass it
+# before its perplexity counts. Empty checkpoint_path probes the freshly swapped model, which is
+# enough for causality (the property is structural); point it at
+# checkpoints/hedgehog-w64-frozen.best.safetensors to probe the trained one.
+# split_position 64 is the first chunk and window boundary, the case most likely to leak.
+compute:
+  device: cpu
+gpt2:
+  head_count: 12
+  weights_path: weights/gpt2-small.safetensors
+data:
+  tokens_path: data/wikitext2-gpt2-tokens.safetensors
+methods:
+  hedgehog:
+    window_size: 64
+    feature_map_init: kaiming
+    window_gate_initial_value: 0.1
+leakage:
+  mixer: hedgehog
+  split: test
+  block_count: 24
+  split_position: 64
+  prefix_lengths: [100, 300, 777]
+  checkpoint_path: ""

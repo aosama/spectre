@@ -2,6 +2,7 @@
 
 #include <stdexcept>
 
+#include "mixbench/hedgehog_linear_attention/hedgehog_mixer.hpp"
 #include "mixbench/softmax_attention/softmax_attention.hpp"
 #include "mixbench/spectre/spectre_mixer.hpp"
 
@@ -21,6 +22,7 @@ struct RegisteredMixer {
 constexpr RegisteredMixer kRegisteredMixers[] = {
     {"softmax", &softmax_attention::make_softmax_attention_mixer},
     {"spectre", &spectre::make_spectre_mixer},
+    {"hedgehog", &hedgehog_linear_attention::make_hedgehog_mixer},
 };
 
 std::string registered_names_text() {

@@ -152,7 +152,7 @@ The corpus is pinned by the SHA-256 of each split's little-endian int32 bytes, t
 
 ## Configuration
 
-Executables take exactly one `--config <file.yaml>` argument; there are no behavior-changing environment variables. A config file is a set of top-level sections (`compute`, `gpt2`, `data`, `methods`, `training`, `eval`, `leakage`, `scaling`, `tokenize`), and each is parsed by its own loader, which rejects unknown keys and invalid values. `training.mixer` and `eval.mixer` name a registered mixer (`softmax`, `spectre`). Each method's own settings live under `methods.<name>` and only that method reads them:
+Executables take exactly one `--config <file.yaml>` argument; there are no behavior-changing environment variables. A config file is a set of top-level sections (`compute`, `gpt2`, `data`, `methods`, `training`, `eval`, `leakage`, `scaling`, `tokenize`), and each is parsed by its own loader, which rejects unknown keys and invalid values. `training.mixer` and `eval.mixer` name a registered mixer (`softmax`, `spectre`, `hedgehog`). Each method's own settings live under `methods.<name>` and only that method reads them:
 
 ```yaml
 methods:
@@ -196,3 +196,16 @@ Shared bench code, namespace `mixbench`, headers in `include/mixbench/`:
 Methods, one folder each:
 - `methods/softmax_attention/`: the GPT-2 baseline mixer.
 - `methods/spectre/`: chunk layout, causal query pools and convolution (`src/mixing/`), modReLU, the v1 gate and R11 initialization (`src/gate/`), the layer (`src/layer/`), ring-buffer decode (`src/decode/`), the layer config (`src/config/`), and the `TokenMixer` adapter (`src/mixer/`). It has its own tests, oracles, fixtures and a diagnostics probe. Generated artifacts (`build/`, `checkpoints/`, `data/wikitext2-gpt2-tokens.safetensors`) are git-ignored.
+- `methods/hedgehog_linear_attention/`: Hedgehog linear attention plus a sliding softmax window (LoLCATs Eq. 6, mixer name `hedgehog`); see the next section.
+
+## Hedgehog linear attention + sliding window (E1, #27)
+
+LoLCATs Eq. 6 per head: exact softmax over the last `w` tokens (the current one included) mixed, under one shared normaliser, with a Hedgehog linear branch over every key that has left the window: `y_n = [γ Σ_window exp(a_ni − c_n) v_i + φq(q_n)ᵀ S_n] / [γ Σ_window exp(a_ni − c_n) + φq(q_n)ᵀ z_n]`. `φ(x) = [softmax(xW) ⊕ softmax(−xW)]` with a separate 64×64, bias-free `W` for q and for k per layer and head (d_φ = 128, floored at 1e-12); `γ = sigmoid(logit)` per head, logit starts at −2.197 (γ = 0.1); `c_n` is the window maximum and is part of the model.
+
+Settings (`methods.hedgehog`, see `configs/train-hedgehog-w64.yaml`): `window_size` (required, ≥ 1), `feature_map_init` (`kaiming` default, or `identity`), `window_gate_initial_value` (default 0.1). The head count and head width come from the GPT-2 weights.
+
+Parameters under `blocks.{i}.mixer.`: GPT-2's own `qkv_weight/qkv_bias/output_weight/output_bias`, kept as imported (so `window_size ≥ N` reproduces the softmax mixer), plus `query_feature_map_weight`, `key_feature_map_weight` (both `(heads, d, d)`) and `window_gate_logit` (`(heads)`). Residual dropout is applied like the softmax mixer; non-zero attention dropout is rejected.
+
+The training forward is chunkwise with chunk length `w`: a query in chunk `t` takes the softmax window from chunks `t−1` and `t` under a fixed band mask `0 ≤ n−i < w`, and the linear branch from the exclusive prefix state over chunks ≤ `t−2` plus the part of chunk `t−1` with `n−i ≥ w`. Memory is `O(N·(w + d_φ) + (N/w)·d_φ·d)`; there is no per-token cumulative sum of `φ(k)vᵀ`. `hedgehog_decode_state.*` is the recurrent form (ring of the last `w` keys and values, `S` 128×64, `z` 128, `tokens_seen`) and is tested to equal the forward across n = w and n = w+1.
+
+Tests: the oracle is `tests/oracles/hedgehog_reference.*` (plain double C++, direct O(N²) with explicit index sets, no MLX); the finite-difference gate is `tests/component/test_hedgehog_gradients.cpp` (feature maps, γ, QKV, O, input). CPU only: `ctest --test-dir build/dev-local -R "Hedgehog|ChunkwiseHybrid|FeatureMap" -E "/gpu$"`. Recipes: `train-/eval-/leakage-hedgehog-w64.yaml` and the scaling case `bench-scaling-hedgehog.yaml` (`mixbench_scaling --config native/configs/bench-scaling-hedgehog.yaml`). The attention-transfer stage that trains φ and γ against the softmax teacher is #26's work and is not implemented here.
