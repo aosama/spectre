@@ -91,6 +91,26 @@ TEST_P(HedgehogMixerTest, should_equal_the_softmax_mixer_after_transplant_when_t
                                 support::widen_to_double(support::to_host_floats(softmax_mixed)), 1e-4, 1e-4));
 }
 
+TEST_P(HedgehogMixerTest, should_equal_the_softmax_mixer_when_the_window_and_sinks_cover_the_sequence) {
+  // w = 2 alone would put tokens 0..4 in the linear branch at the last query; 5 sinks pull them all back.
+  const support::TinyGpt2Shape shape;
+  const mixbench::ImportedGpt2 imported = transplant_hedgehog(shape, 2, GetParam());
+  hedgehog::HedgehogSettings settings = settings_with_window(2);
+  settings.sink_token_count = 5;
+  const mx::array hidden = random_hidden(7, shape.d_model, 9, GetParam());
+  const std::vector<float> with_sinks = support::to_host_floats(
+      hedgehog::HedgehogMixer(settings).mix(imported.parameters, 0, imported.architecture, hidden, {}, GetParam()));
+  const std::vector<float> exact = support::to_host_floats(mixbench::softmax_attention::SoftmaxAttentionMixer().mix(
+      imported.parameters, 0, imported.architecture, hidden, {}, GetParam()));
+  EXPECT_TRUE(support::is_close(with_sinks, support::widen_to_double(exact), 1e-4, 1e-4));
+}
+
+TEST_P(HedgehogMixerTest, should_reject_a_negative_sink_count) {
+  hedgehog::HedgehogSettings settings = settings_with_window(4);
+  settings.sink_token_count = -1;
+  EXPECT_THROW(hedgehog::HedgehogMixer{settings}, std::invalid_argument);
+}
+
 TEST_P(HedgehogMixerTest, should_differ_from_softmax_once_the_sequence_outgrows_the_window) {
   const support::TinyGpt2Shape shape;
   const mixbench::ImportedGpt2 imported = transplant_hedgehog(shape, 2, GetParam());

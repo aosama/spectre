@@ -1,0 +1,23 @@
+# #30: causality probe (Tests A-E) on Hedgehog + a 64-token window + 4 attention sinks, freshly swapped
+# (causality is structural). split_position 64 is where sink 0 leaves the band and is read through its
+# own column while the first non-sink keys enter the linear branch, the seam most likely to leak.
+compute:
+  device: cpu
+gpt2:
+  head_count: 12
+  weights_path: weights/gpt2-small.safetensors
+data:
+  tokens_path: data/wikitext2-gpt2-tokens.safetensors
+methods:
+  hedgehog:
+    window_size: 64
+    sink_tokens: 4
+    feature_map_init: kaiming
+    window_gate_initial_value: 0.1
+leakage:
+  mixer: hedgehog
+  split: test
+  block_count: 24
+  split_position: 64
+  prefix_lengths: [100, 300, 777]
+  checkpoint_path: ""

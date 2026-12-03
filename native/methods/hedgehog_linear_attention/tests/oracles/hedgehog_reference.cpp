@@ -44,6 +44,17 @@ double window_logit(const HeadInputs& inputs, int query_position, int key_positi
   return dot_product(query, key) / std::sqrt(static_cast<double>(inputs.key_width)) + inputs.window_logit_shift;
 }
 
+// The window {n-w+1..n} and the sinks {j < s, j <= n}, each key once, as an explicit list.
+std::vector<int> softmax_key_positions(const HeadInputs& inputs, int query_position) {
+  std::vector<int> softmax_set;
+  for (int key_position = 0; key_position <= query_position; ++key_position) {
+    if (key_position < inputs.sink_token_count || query_position - key_position < inputs.window_size) {
+      softmax_set.push_back(key_position);
+    }
+  }
+  return softmax_set;
+}
+
 }  // namespace
 
 std::vector<double> feature_map_row(const std::vector<double>& row, const std::vector<double>& feature_map) {
@@ -68,9 +79,9 @@ std::vector<double> feature_map_row(const std::vector<double>& row, const std::v
 }
 
 std::vector<double> hybrid_output_row(const HeadInputs& inputs, int query_position) {
-  const int window_first = std::max(0, query_position - inputs.window_size + 1);
+  const std::vector<int> softmax_set = softmax_key_positions(inputs, query_position);
   double window_maximum = -INFINITY;
-  for (int key_position = window_first; key_position <= query_position; ++key_position) {
+  for (const int key_position : softmax_set) {
     window_maximum = std::max(window_maximum, window_logit(inputs, query_position, key_position));
   }
   const double gamma = sigmoid_of(inputs.window_gate_logit);
@@ -78,14 +89,15 @@ std::vector<double> hybrid_output_row(const HeadInputs& inputs, int query_positi
       feature_map_row(row_of(inputs.queries, query_position, inputs.key_width), inputs.query_feature_map);
   std::vector<double> numerator(inputs.value_width, 0.0);
   double denominator = 0.0;
-  for (int key_position = window_first; key_position <= query_position; ++key_position) {
+  for (const int key_position : softmax_set) {
     const double weight = gamma * std::exp(window_logit(inputs, query_position, key_position) - window_maximum);
     denominator += weight;
     for (int column = 0; column < inputs.value_width; ++column) {
       numerator[column] += weight * inputs.values[static_cast<std::size_t>(key_position) * inputs.value_width + column];
     }
   }
-  for (int key_position = 0; key_position <= query_position - inputs.window_size; ++key_position) {
+  for (int key_position = inputs.sink_token_count; key_position <= query_position - inputs.window_size;
+       ++key_position) {
     const std::vector<double> key_features =
         feature_map_row(row_of(inputs.keys, key_position, inputs.key_width), inputs.key_feature_map);
     const double weight = dot_product(query_features, key_features);

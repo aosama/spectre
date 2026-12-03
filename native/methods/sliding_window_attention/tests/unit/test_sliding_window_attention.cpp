@@ -74,18 +74,41 @@ TEST_P(SlidingWindowAttentionMixerTest, should_match_the_dense_oracle_for_window
   }
 }
 
+TEST_P(SlidingWindowAttentionMixerTest, should_match_the_dense_oracle_with_attention_sinks) {
+  const support::TinyGpt2Shape shape;
+  const std::vector<sliding_window::SlidingWindowSettings> sink_settings = {{3, 1}, {2, 4}, {1, 2}, {4, 9}};
+  for (const sliding_window::SlidingWindowSettings& settings : sink_settings) {
+    const sliding_window::SlidingWindowAttentionMixer mixer(settings);
+    const mixbench::ImportedGpt2 imported = tiny_model_for(mixer, GetParam());
+    const mx::array hidden = random_hidden(2, 10, 19, GetParam());
+    const mx::array mixed = mixer.mix(imported.parameters, 0, imported.architecture, hidden, {}, GetParam());
+    const std::vector<double> expected = oracle::windowed_mixer(
+        {2, 10, shape.d_model, shape.head_count}, oracle_weights(imported.parameters),
+        support::widen_to_double(support::to_host_floats(hidden)), settings.window_size, settings.sink_token_count);
+    EXPECT_TRUE(support::is_close(support::to_host_floats(mixed), expected, 1e-4, 1e-3))
+        << "window " << settings.window_size << " sinks " << settings.sink_token_count;
+  }
+}
+
+TEST_P(SlidingWindowAttentionMixerTest, should_reject_a_negative_sink_count) {
+  EXPECT_THROW(sliding_window::SlidingWindowAttentionMixer({4, -1}), std::invalid_argument);
+  EXPECT_NO_THROW(sliding_window::SlidingWindowAttentionMixer({4, 0}));
+}
+
 TEST_P(SlidingWindowAttentionMixerTest, should_equal_the_softmax_mixer_when_the_window_covers_the_sequence) {
   const mixbench::softmax_attention::SoftmaxAttentionMixer softmax;
   const mixbench::ImportedGpt2 imported = tiny_model_for(softmax, GetParam());
   const mx::array hidden = random_hidden(2, 8, 29, GetParam());
   const std::vector<float> softmax_output =
       support::to_host_floats(softmax.mix(imported.parameters, 0, imported.architecture, hidden, {}, GetParam()));
-  for (const int window_size : {8, 9, 1024}) {
-    const sliding_window::SlidingWindowAttentionMixer window_mixer({window_size});
+  // The window alone, and a window plus sinks that together reach every earlier token.
+  const std::vector<sliding_window::SlidingWindowSettings> covering_settings = {{8, 0}, {9, 0}, {1024, 0}, {3, 5}, {1, 8}};
+  for (const sliding_window::SlidingWindowSettings& settings : covering_settings) {
+    const sliding_window::SlidingWindowAttentionMixer window_mixer(settings);
     EXPECT_EQ(support::to_host_floats(
                   window_mixer.mix(imported.parameters, 0, imported.architecture, hidden, {}, GetParam())),
               softmax_output)
-        << "window " << window_size;
+        << "window " << settings.window_size << " sinks " << settings.sink_token_count;
   }
 }
 

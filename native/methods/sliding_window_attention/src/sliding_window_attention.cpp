@@ -24,6 +24,9 @@ SlidingWindowAttentionMixer::SlidingWindowAttentionMixer(SlidingWindowSettings s
   if (settings_.window_size < 1) {
     throw std::invalid_argument("window_size must be at least 1");
   }
+  if (settings_.sink_token_count < 0) {
+    throw std::invalid_argument("sink_tokens must be >= 0");
+  }
 }
 
 std::string SlidingWindowAttentionMixer::name() const { return kMixerName; }
@@ -46,9 +49,9 @@ mx::array SlidingWindowAttentionMixer::mix(const NamedParameters& parameters, in
       require_parameter(parameters, block_parameter_name(layer_index, "mixer.qkv_weight"), {d_model, 3 * d_model}),
       require_parameter(parameters, block_parameter_name(layer_index, "mixer.qkv_bias"), {3 * d_model}),
       normalized_hidden, architecture.head_count, stream);
-  const mx::array mixed_heads = banded_causal_attention(attention_heads, settings_.window_size,
-                                                        options.attention_dropout_probability, options.is_training,
-                                                        stream);
+  const mx::array mixed_heads =
+      banded_causal_attention(attention_heads, settings_.window_size, settings_.sink_token_count,
+                              options.attention_dropout_probability, options.is_training, stream);
   const mx::array attended = affine(
       softmax_attention::merge_attention_heads(mixed_heads, stream),
       require_parameter(parameters, block_parameter_name(layer_index, "mixer.output_weight"), {d_model, d_model}),
@@ -58,7 +61,8 @@ mx::array SlidingWindowAttentionMixer::mix(const NamedParameters& parameters, in
 
 bool SlidingWindowAttentionMixer::supports_attention_dropout() const { return true; }
 
-// Reading only earlier keys inside the window is causal by construction; the leakage probe still tests it.
+// Reading only earlier keys inside the window, plus sinks no later than the query, is causal by
+// construction; the leakage probe still tests it.
 bool SlidingWindowAttentionMixer::claims_causality() const { return true; }
 
 const SlidingWindowSettings& SlidingWindowAttentionMixer::settings() const { return settings_; }

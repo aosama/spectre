@@ -1,0 +1,20 @@
+# #30: zero-shot WikiText-2 test perplexity of pretrained GPT-2 with a sliding window of 128 tokens and
+# 1 attention sink token (StreamingLLM): the first position stays visible to every query. No fine-tuning;
+# compare with eval-window-128-zeroshot.yaml (the same window without sinks).
+compute:
+  device: gpu
+  matmul_precision: float32
+methods:
+  sliding_window:
+    window_size: 128
+    sink_tokens: 1
+gpt2:
+  head_count: 12
+  weights_path: weights/gpt2-small.safetensors
+data:
+  tokens_path: data/wikitext2-gpt2-tokens.safetensors
+eval:
+  mixer: sliding_window
+  split: test
+  micro_batch: 1
+  checkpoint_path: ""

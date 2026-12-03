@@ -1,0 +1,22 @@
+# #30: causality probe (Tests A-E) on pretrained GPT-2 with a 64-token window and 4 attention sinks, no
+# fine-tuning (causality is structural, so the transplanted weights are enough). split_position 64 is
+# where the band first lets go of the sinks and they are read through their own columns, the seam most
+# likely to leak.
+compute:
+  device: cpu
+methods:
+  sliding_window:
+    window_size: 64
+    sink_tokens: 4
+gpt2:
+  head_count: 12
+  weights_path: weights/gpt2-small.safetensors
+data:
+  tokens_path: data/wikitext2-gpt2-tokens.safetensors
+leakage:
+  mixer: sliding_window
+  split: test
+  block_count: 24
+  split_position: 64
+  prefix_lengths: [108, 364, 777]
+  checkpoint_path: ""

@@ -26,6 +26,7 @@ namespace {
 constexpr int kDModel = 8;
 constexpr int kHeadCount = 2;
 constexpr int kWindow = 3;
+constexpr int kSinkTokenCount = 2;
 constexpr float kStep = 1e-3f;
 constexpr int kSamplesPerTensor = 20;
 // Same pass rule as the SPECTRE gate (docs/deviations.md, T1.7): near-zero gradients are judged
@@ -88,14 +89,13 @@ struct MixerLoss {
   const TensorSet& probe_tensors;
   mx::array cotangent;
   const mx::Device& device;
+  hedgehog::HedgehogSettings settings;
 
   std::vector<mx::array> operator()(const std::vector<mx::array>& arguments) const {
     mixbench::NamedParameters named_parameters;
     for (std::size_t tensor_index = 0; tensor_index + 1 < probe_tensors.names.size(); ++tensor_index) {
       named_parameters.emplace(probe_tensors.names[tensor_index], arguments[tensor_index]);
     }
-    hedgehog::HedgehogSettings settings;
-    settings.window_size = kWindow;
     const mx::array mixed = hedgehog::HedgehogMixer(settings).mix(named_parameters, 0, tiny_architecture(),
                                                                   arguments.back(), {}, device);
     return {mx::sum(mx::multiply(mixed, cotangent, device), false, device)};
@@ -110,16 +110,20 @@ struct MixerLoss {
   }
 };
 
-MixerLoss make_mixer_loss(const TensorSet& probe_tensors, const mx::Device& device) {
+MixerLoss make_mixer_loss(const TensorSet& probe_tensors, const mx::Device& device, int sink_token_count) {
+  hedgehog::HedgehogSettings settings;
+  settings.window_size = kWindow;
+  settings.sink_token_count = sink_token_count;
   return MixerLoss{probe_tensors,
                    support::to_device_array(probe_tensors.cotangent_values, {1, probe_tensors.token_count, kDModel}, device),
-                   device};
+                   device, settings};
 }
 
-std::vector<mx::array> gradients_of(const TensorSet& probe_tensors, const mx::Device& device) {
+std::vector<mx::array> gradients_of(const TensorSet& probe_tensors, const mx::Device& device, int sink_token_count = 0) {
   std::vector<int> argument_numbers(probe_tensors.names.size());
   std::iota(argument_numbers.begin(), argument_numbers.end(), 0);
-  return mx::value_and_grad(make_mixer_loss(probe_tensors, device), argument_numbers)(to_device(probe_tensors, device))
+  return mx::value_and_grad(make_mixer_loss(probe_tensors, device, sink_token_count), argument_numbers)(
+             to_device(probe_tensors, device))
       .second;
 }
 
@@ -155,21 +159,43 @@ MIXBENCH_INSTANTIATE_DEVICE_TESTS(HedgehogGradients);
 
 TEST_P(HedgehogGradients, should_match_finite_differences_for_every_tensor_and_the_input) {
   const TensorSet probe_tensors = make_tensors(/*token_count=*/11, GetParam());  // 4 chunks of 3 tokens: prefix state is active
-  const MixerLoss loss = make_mixer_loss(probe_tensors, GetParam());
-  const std::vector<mx::array> gradients = gradients_of(probe_tensors, GetParam());
-  for (std::size_t tensor_index = 0; tensor_index < probe_tensors.names.size(); ++tensor_index) {
-    expect_tensor_matches_finite_differences(probe_tensors, loss, tensor_index,
-                                             support::to_host_floats(gradients[tensor_index]));
+  // 0 sinks, then 2 (#30): the sink columns, the zeroed sink features and the later start of the
+  // linear set (n >= w + s) all carry gradient at N = 11.
+  for (const int sink_token_count : {0, kSinkTokenCount}) {
+    SCOPED_TRACE("sink tokens " + std::to_string(sink_token_count));
+    const MixerLoss loss = make_mixer_loss(probe_tensors, GetParam(), sink_token_count);
+    const std::vector<mx::array> gradients = gradients_of(probe_tensors, GetParam(), sink_token_count);
+    for (std::size_t tensor_index = 0; tensor_index < probe_tensors.names.size(); ++tensor_index) {
+      expect_tensor_matches_finite_differences(probe_tensors, loss, tensor_index,
+                                               support::to_host_floats(gradients[tensor_index]));
+    }
   }
 }
 
 TEST_P(HedgehogGradients, should_have_a_non_trivial_gradient_for_every_tensor) {
   const TensorSet probe_tensors = make_tensors(11, GetParam());
-  const std::vector<mx::array> gradients = gradients_of(probe_tensors, GetParam());
-  for (std::size_t tensor_index = 0; tensor_index < probe_tensors.names.size(); ++tensor_index) {
-    const float largest = largest_magnitude(support::to_host_floats(gradients[tensor_index]));
-    EXPECT_GT(largest, 1e-6f) << probe_tensors.names[tensor_index] << " has an identically zero gradient";
+  for (const int sink_token_count : {0, kSinkTokenCount}) {
+    const std::vector<mx::array> gradients = gradients_of(probe_tensors, GetParam(), sink_token_count);
+    for (std::size_t tensor_index = 0; tensor_index < probe_tensors.names.size(); ++tensor_index) {
+      const float largest = largest_magnitude(support::to_host_floats(gradients[tensor_index]));
+      EXPECT_GT(largest, 1e-6f) << probe_tensors.names[tensor_index] << " has an identically zero gradient (sinks "
+                                << sink_token_count << ")";
+    }
   }
+}
+
+TEST_P(HedgehogGradients, should_give_the_window_gate_a_gradient_of_exactly_zero_while_the_sinks_keep_the_linear_set_empty) {
+  // With s sinks the linear set {s..n-w} is empty up to N = w + s, so gamma is still a constant 1 there.
+  const TensorSet short_set = make_tensors(kWindow + kSinkTokenCount, GetParam());
+  const std::size_t gate_index = std::find(short_set.names.begin(), short_set.names.end(), "blocks.0.mixer.window_gate_logit") -
+                                 short_set.names.begin();
+  const std::vector<float> short_gradient =
+      support::to_host_floats(gradients_of(short_set, GetParam(), kSinkTokenCount)[gate_index]);
+  for (const float entry : short_gradient) EXPECT_EQ(entry, 0.0f);
+  const TensorSet long_set = make_tensors(kWindow + kSinkTokenCount + 1, GetParam());
+  const std::vector<float> long_gradient =
+      support::to_host_floats(gradients_of(long_set, GetParam(), kSinkTokenCount)[gate_index]);
+  EXPECT_GT(largest_magnitude(long_gradient), 1e-6f);
 }
 
 TEST_P(HedgehogGradients, should_give_the_window_gate_a_gradient_of_exactly_zero_when_the_sequence_fits_the_window) {

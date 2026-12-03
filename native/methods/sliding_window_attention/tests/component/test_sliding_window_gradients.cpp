@@ -25,6 +25,9 @@ constexpr int kHeadCount = 2;
 // 8 tokens with a window of 3: three tiles, the last one ragged, so tile seams and padding are both exercised.
 constexpr int kTokenCount = 8;
 constexpr int kWindowSize = 3;
+// Two sinks (#30): queries 5..7 read tokens 0 and 1 through the sink columns, while queries 2..4 still
+// hold token 1 in their band, so both the sink path and the overlap mask carry gradient.
+constexpr int kSinkTokenCount = 2;
 constexpr float kStep = 1e-3f;
 constexpr int kSamplesPerTensor = 20;
 // Same rule as the SPECTRE gate: an entry passes within 1% of max(|finite difference|, tensor RMS), because a
@@ -80,13 +83,14 @@ struct MixerLoss {
   // The device under test, passed to mix() explicitly so the gate does not depend on the
   // fixture having set MLX's default device.
   mx::Device mixing_device;
+  sliding_window::SlidingWindowSettings settings;
 
   std::vector<mx::array> operator()(const std::vector<mx::array>& arguments) const {
     mixbench::NamedParameters parameters;
     for (std::size_t tensor_index = 0; tensor_index + 1 < probe_tensors.names.size(); ++tensor_index) {
       parameters.emplace(probe_tensors.names[tensor_index], arguments[tensor_index]);
     }
-    const sliding_window::SlidingWindowAttentionMixer mixer({kWindowSize});
+    const sliding_window::SlidingWindowAttentionMixer mixer(settings);
     const mixbench::Gpt2Architecture architecture{0, kTokenCount, kDModel, 1, kHeadCount, 4 * kDModel};
     const mx::array mixed = mixer.mix(parameters, 0, architecture, arguments.back(), {}, mixing_device);
     return {mx::sum(mx::multiply(mixed, cotangent))};
@@ -101,18 +105,24 @@ struct MixerLoss {
   }
 };
 
-MixerLoss make_mixer_loss(const TensorSet& probe_tensors, const mx::Device& device) {
+MixerLoss make_mixer_loss(const TensorSet& probe_tensors, const mx::Device& device,
+                          const sliding_window::SlidingWindowSettings& settings) {
   return MixerLoss{probe_tensors,
                    support::to_device_array(probe_tensors.cotangent_values, {1, kTokenCount, kDModel}, device),
-                   device};
+                   device, settings};
 }
 
-std::vector<mx::array> autodiff_gradients(const TensorSet& probe_tensors, const mx::Device& device) {
+std::vector<mx::array> autodiff_gradients(const TensorSet& probe_tensors, const mx::Device& device,
+                                          const sliding_window::SlidingWindowSettings& settings) {
   std::vector<int> argument_numbers(probe_tensors.names.size());
   std::iota(argument_numbers.begin(), argument_numbers.end(), 0);
-  return mx::value_and_grad(make_mixer_loss(probe_tensors, device), argument_numbers)(to_device(probe_tensors, device))
+  return mx::value_and_grad(make_mixer_loss(probe_tensors, device, settings), argument_numbers)(
+             to_device(probe_tensors, device))
       .second;
 }
+
+const std::vector<sliding_window::SlidingWindowSettings> kSettingsUnderTest = {{kWindowSize, 0},
+                                                                          {kWindowSize, kSinkTokenCount}};
 
 double root_mean_square(const std::vector<float>& tensor_entries) {
   double sum_of_squares = 0.0;
@@ -155,20 +165,37 @@ MIXBENCH_INSTANTIATE_DEVICE_TESTS(SlidingWindowGradients);
 
 TEST_P(SlidingWindowGradients, should_match_finite_differences_for_every_tensor_and_the_input) {
   const TensorSet probe_tensors = make_random_tensors();
-  const MixerLoss loss = make_mixer_loss(probe_tensors, GetParam());
-  const std::vector<mx::array> gradients = autodiff_gradients(probe_tensors, GetParam());
-  for (std::size_t tensor_index = 0; tensor_index < probe_tensors.names.size(); ++tensor_index) {
-    expect_tensor_matches_finite_differences(probe_tensors, loss, tensor_index,
-                                             support::to_host_floats(gradients[tensor_index]), GetParam());
+  for (const sliding_window::SlidingWindowSettings& settings : kSettingsUnderTest) {
+    SCOPED_TRACE("sink tokens " + std::to_string(settings.sink_token_count));
+    const MixerLoss loss = make_mixer_loss(probe_tensors, GetParam(), settings);
+    const std::vector<mx::array> gradients = autodiff_gradients(probe_tensors, GetParam(), settings);
+    for (std::size_t tensor_index = 0; tensor_index < probe_tensors.names.size(); ++tensor_index) {
+      expect_tensor_matches_finite_differences(probe_tensors, loss, tensor_index,
+                                               support::to_host_floats(gradients[tensor_index]), GetParam());
+    }
   }
 }
 
 TEST_P(SlidingWindowGradients, should_have_a_non_trivial_gradient_for_every_tensor) {
   // Guards against a vacuous gate: a tensor whose gradient is identically zero cannot be checked by differences.
   const TensorSet probe_tensors = make_random_tensors();
-  const std::vector<mx::array> gradients = autodiff_gradients(probe_tensors, GetParam());
-  for (std::size_t tensor_index = 0; tensor_index < probe_tensors.names.size(); ++tensor_index) {
-    const float largest = largest_magnitude(support::to_host_floats(gradients[tensor_index]));
-    EXPECT_GT(largest, 1e-6f) << probe_tensors.names[tensor_index] << " has an identically zero gradient";
+  for (const sliding_window::SlidingWindowSettings& settings : kSettingsUnderTest) {
+    const std::vector<mx::array> gradients = autodiff_gradients(probe_tensors, GetParam(), settings);
+    for (std::size_t tensor_index = 0; tensor_index < probe_tensors.names.size(); ++tensor_index) {
+      const float largest = largest_magnitude(support::to_host_floats(gradients[tensor_index]));
+      EXPECT_GT(largest, 1e-6f) << probe_tensors.names[tensor_index] << " has an identically zero gradient (sinks "
+                                << settings.sink_token_count << ")";
+    }
   }
+}
+
+TEST_P(SlidingWindowGradients, should_change_the_gradient_when_sinks_are_added) {
+  // Guards against a sink path that the gradient never reaches: the sinks change which keys the last
+  // queries read, so the input gradient must move.
+  const TensorSet probe_tensors = make_random_tensors();
+  const std::vector<float> without_sinks =
+      support::to_host_floats(autodiff_gradients(probe_tensors, GetParam(), kSettingsUnderTest[0]).back());
+  const std::vector<float> with_sinks =
+      support::to_host_floats(autodiff_gradients(probe_tensors, GetParam(), kSettingsUnderTest[1]).back());
+  EXPECT_NE(without_sinks, with_sinks);
 }

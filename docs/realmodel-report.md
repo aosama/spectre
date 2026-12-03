@@ -89,3 +89,15 @@ Same data, same blocks and the same recipe, run by `native/` on the Apple GPU th
 | SPECTRE R5 legacy, frozen backbone, C++, 8 epochs | 47.1945 | 1.556 | 49.13 +/- 5% | PASS (-3.9%) |
 
 R5 in C++: 584 steps (73 per epoch, effective batch 32), 58 min on GPU, best validation loss 3.8476 (ppl 46.88) at the last epoch, against 3.8837 in Python. The run log is `runs/native-r5-legacy-acceptance.log`. The likely cause of the lower loss is the documented T3.4 difference: the C++ trainer applies the configured dropout from epoch 0, while the Python trainer ran its first epoch in eval mode. The port reproduces the result within tolerance; it does not make SPECTRE competitive (still 1.56x the softmax baseline).
+
+## Attention sinks for windowed mixers (Issue #30)
+
+Zero-shot WikiText-2 test perplexity of pretrained GPT-2 small with every attention block windowed. There is no fine-tuning. The first `s` tokens stay visible to every query as attention sinks (StreamingLLM, arXiv:2309.17453). Runs were on the CPU in float32, `native/configs/eval-window-{64,128,256}[-sink{1,4}]-zeroshot.yaml`. Softmax on the same split scores 30.3257.
+
+| window | s = 0 | s = 1 | s = 4 |
+| --- | --- | --- | --- |
+| 64 | 9290.49 | 77.64 | 66.19 |
+| 128 | 4388.58 | 56.86 | 50.75 |
+| 256 | 1167.67 | 41.10 | 39.00 |
+
+Hedgehog + 64-token window, zero-shot with untrained feature maps and γ = 0.1: 2350.30 with s = 0 and 1828.97 with s = 4 (`eval-hedgehog-w64-zeroshot.yaml`, `eval-hedgehog-w64-sink4-zeroshot.yaml`). The causality probe (`leakage-window-64-sink4-zeroshot.yaml`, `leakage-hedgehog-w64-sink4.yaml`) gives Test D = 0 for both, causal-consistent.

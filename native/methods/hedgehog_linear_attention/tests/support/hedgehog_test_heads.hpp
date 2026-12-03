@@ -70,7 +70,7 @@ inline mixbench::hedgehog_linear_attention::HedgehogHeadParameters head_paramete
 
 // The double oracle's view of batch b, head h.
 inline hedgehog_oracle::HeadInputs oracle_inputs(const HeadsFixture& fixture, int batch_index, int head_index,
-                                                 int window_size) {
+                                                 int window_size, int sink_token_count = 0) {
   const std::size_t head_tokens = static_cast<std::size_t>(fixture.token_count) * fixture.head_width;
   const std::size_t token_offset = (static_cast<std::size_t>(batch_index) * fixture.head_count + head_index) * head_tokens;
   const std::size_t map_size = static_cast<std::size_t>(fixture.head_width) * fixture.head_width;
@@ -89,15 +89,18 @@ inline hedgehog_oracle::HeadInputs oracle_inputs(const HeadsFixture& fixture, in
   inputs.key_feature_map = widened_slice(fixture.key_feature_maps, head_index * map_size, map_size);
   inputs.window_gate_logit = fixture.window_gate_logits[head_index];
   inputs.window_size = window_size;
+  inputs.sink_token_count = sink_token_count;
   return inputs;
 }
 
 // Eq. 6 (or exact softmax) for every batch and head, flattened like the (B, H, N, d) tensor.
-inline std::vector<double> oracle_output(const HeadsFixture& fixture, int window_size, bool use_exact_softmax = false) {
+inline std::vector<double> oracle_output(const HeadsFixture& fixture, int window_size, bool use_exact_softmax = false,
+                                         int sink_token_count = 0) {
   std::vector<double> output;
   for (int batch_index = 0; batch_index < fixture.batch_size; ++batch_index) {
     for (int head_index = 0; head_index < fixture.head_count; ++head_index) {
-      const hedgehog_oracle::HeadInputs inputs = oracle_inputs(fixture, batch_index, head_index, window_size);
+      const hedgehog_oracle::HeadInputs inputs =
+          oracle_inputs(fixture, batch_index, head_index, window_size, sink_token_count);
       const std::vector<double> head_output =
           use_exact_softmax ? hedgehog_oracle::causal_softmax_output(inputs) : hedgehog_oracle::hybrid_output(inputs);
       output.insert(output.end(), head_output.begin(), head_output.end());
@@ -106,10 +109,12 @@ inline std::vector<double> oracle_output(const HeadsFixture& fixture, int window
   return output;
 }
 
-inline mx::array run_hedgehog_attention(const HeadsFixture& fixture, int window_size, const mx::Device& device) {
+inline mx::array run_hedgehog_attention(const HeadsFixture& fixture, int window_size, const mx::Device& device,
+                                        int sink_token_count = 0) {
   return mixbench::hedgehog_linear_attention::hedgehog_attention(
       token_tensor(fixture.queries, fixture, device), token_tensor(fixture.keys, fixture, device),
-      token_tensor(fixture.values, fixture, device), head_parameters(fixture, device), window_size, device);
+      token_tensor(fixture.values, fixture, device), head_parameters(fixture, device), window_size, sink_token_count,
+      device);
 }
 
 }  // namespace hedgehog_testing
