@@ -192,7 +192,14 @@ function(mixbench_add_test_suite suite_name test_label)
     MIXBENCH_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"
     MIXBENCH_REPOSITORY_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/.."
     ${MIXBENCH_TEST_DEFINITIONS})
-  gtest_discover_tests(${suite_name} PROPERTIES LABELS ${test_label} DISCOVERY_MODE PRE_TEST)
+  # Timing tests assert wall-clock ratios, so a parallel `ctest -j` run that shares the cores makes
+  # them fail at random (seen 2026-12-03: both carrier-scaling tests failed under -j 10 and passed
+  # alone). RUN_SERIAL keeps every other test off the machine while one of them runs.
+  if(test_label MATCHES "^performance")
+    gtest_discover_tests(${suite_name} PROPERTIES LABELS ${test_label} RUN_SERIAL TRUE DISCOVERY_MODE PRE_TEST)
+  else()
+    gtest_discover_tests(${suite_name} PROPERTIES LABELS ${test_label} DISCOVERY_MODE PRE_TEST)
+  endif()
 endfunction()
 
 mixbench_add_test_suite(mixbench_unit_tests unit
