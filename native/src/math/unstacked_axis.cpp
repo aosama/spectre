@@ -11,8 +11,9 @@ namespace mixbench {
 
 namespace {
 
-// MLX 0.32.5 (ops.cpp, split) builds the multi-output Split primitive only for fewer than 10 pieces;
-// wider splits become one Slice per piece, whose VJP is the full-size scatter this helper avoids.
+// MLX 0.32.5 (ops.cpp, split) builds the multi-output Split primitive only for fewer than 10 cut points (at most 10 pieces);
+// from 11 pieces up it returns one Slice per piece, whose VJP is the full-size scatter this helper
+// avoids. 9 keeps one piece of margin below that limit.
 constexpr int kWidestSplitPrimitivePieceCount = 9;
 
 int normalized_axis(const mx::array& stacked, int axis) {

@@ -10,7 +10,7 @@ namespace mixbench {
 // axis removed. Sequential loops over chunks (the Gated DeltaNet state carriers) use it to walk a
 // batched tensor one slice at a time; neither method owns it.
 //
-// Why not mx::split(stacked, extent, axis): from 10 pieces up, MLX 0.32.5 builds one Slice node per
+// Why not mx::split(stacked, extent, axis): from 11 pieces up, MLX 0.32.5 builds one Slice node per
 // piece instead of one multi-output Split node, and each Slice's VJP writes its cotangent into a
 // zero tensor the size of the WHOLE input (zeros_like + slice_update), after which autodiff adds the
 // n full-size results together. The backward pass of an n-slice loop therefore moves n times the
