@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "mixbench/measured_layer.hpp"
 #include "mixbench/mixer_registry.hpp"
 #include "mixbench/progress_reporter.hpp"
 #include "mixbench/scaling_report.hpp"
@@ -22,7 +23,6 @@ namespace mixbench {
 namespace {
 
 constexpr const char* kSequenceLengthPlaceholder = "{sequence_length}";
-constexpr int kMeasuredLayerIndex = 0;
 
 void validate_benchmark(const ScalingBenchmarkConfig& benchmark, int sequence_length) {
   if (sequence_length < 2 || benchmark.batch_size < 1 || benchmark.d_model < 1 || benchmark.head_count < 1 ||
@@ -32,31 +32,6 @@ void validate_benchmark(const ScalingBenchmarkConfig& benchmark, int sequence_le
   if (benchmark.warmup_runs < 0 || benchmark.timed_runs < 1) {
     throw std::invalid_argument("scaling needs warmup_runs >= 0 and timed_runs >= 1");
   }
-}
-
-mx::array scaled_normal(const mx::Shape& shape, float scale, std::uint64_t seed, mx::StreamOrDevice stream) {
-  return mx::multiply(mx::random::normal(shape, mx::float32, 0.0f, 1.0f, mx::random::key(seed), stream),
-                      mx::array(scale), stream);
-}
-
-// One GPT-2-shaped attention block with random weights, then the mixer's own
-// warm start: the same path the GPT-2 harness takes, so every mixer is built
-// the way it is trained.
-NamedParameters measured_layer_parameters(const TokenMixer& mixer, const Gpt2Architecture& architecture,
-                                          mx::StreamOrDevice stream) {
-  const int d_model = architecture.d_model;
-  const float projection_scale = 1.0f / static_cast<float>(d_model);
-  NamedParameters parameters;
-  parameters.emplace(block_parameter_name(kMeasuredLayerIndex, "mixer.qkv_weight"),
-                     scaled_normal({d_model, 3 * d_model}, projection_scale, 1, stream));
-  parameters.emplace(block_parameter_name(kMeasuredLayerIndex, "mixer.qkv_bias"),
-                     mx::zeros({3 * d_model}, mx::float32, stream));
-  parameters.emplace(block_parameter_name(kMeasuredLayerIndex, "mixer.output_weight"),
-                     scaled_normal({d_model, d_model}, projection_scale, 2, stream));
-  parameters.emplace(block_parameter_name(kMeasuredLayerIndex, "mixer.output_bias"),
-                     mx::zeros({d_model}, mx::float32, stream));
-  mixer.transplant_block(parameters, kMeasuredLayerIndex, architecture, stream);
-  return parameters;
 }
 
 // sum(mix(x) * cotangent): a scalar whose gradient reaches every mixer tensor

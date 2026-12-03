@@ -1,8 +1,8 @@
-# GPU kernel profiling of a mixbench method with the MLX performance profiler.
+# GPU kernel profiling of one mixbench mixer layer with the MLX performance profiler.
 #
 # This is a standalone tool, not part of mixbench's main build, because the
 # profiler is a separate repo built in its own tree. It links two prebuilt
-# static libraries — mixbench_core (the SPECTRE layer and mixer registry) and
+# static libraries — mixbench_core (every registered mixer and the config loader) and
 # the profiler's mlx_perf — plus MLX and yaml-cpp, and compiles the harness in
 # ../../apps/mixbench_gpu_profile.cpp.
 #
@@ -24,7 +24,7 @@
 #     -DMIXBENCH_GPU_PROFILE_BUILD_DIR=native/build/ci
 #   cmake --build native/tools/gpu_profile/build
 # Run:
-#   native/tools/gpu_profile/build/mixbench_gpu_profile --output-dir runs/gpu_profile
+#   native/tools/gpu_profile/build/mixbench_gpu_profile --config native/configs/gpu-profile-spectre.yaml
 
 cmake_minimum_required(VERSION 3.24)
 project(mixbench_gpu_profile CXX)
@@ -79,7 +79,7 @@ endif()
 add_library(yaml_cpp STATIC IMPORTED)
 set_target_properties(yaml_cpp PROPERTIES IMPORTED_LOCATION "${MIXBENCH_GPU_PROFILE_YAML_CPP_LIB}")
 
-# --- mixbench_core: the SPECTRE layer and mixer registry ---
+# --- mixbench_core: every registered mixer, the config loader, the measured layer ---
 set(MIXBENCH_GPU_PROFILE_CORE_LIB "${MIXBENCH_GPU_PROFILE_BUILD_DIR}/libmixbench_core.a"
   CACHE FILEPATH "path to libmixbench_core.a")
 if(NOT EXISTS "${MIXBENCH_GPU_PROFILE_CORE_LIB}")

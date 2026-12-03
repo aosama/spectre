@@ -201,23 +201,41 @@ void finish_report(LeakageReport& report, std::vector<double> original_sum, std:
 
 }  // namespace
 
+LeakageVerdict classify_leakage(const LeakageReport& report, const LeakageThresholds& thresholds) {
+  if (report.future_logit_change > thresholds.future_change_tolerance) {
+    return LeakageVerdict::FutureTailMovesPast;
+  }
+  if (report.position0_loss < thresholds.honest_position0_loss_floor) {
+    return LeakageVerdict::ReadsFutureAtPositionZero;
+  }
+  if (report.prefix_logit_change > thresholds.prefix_change_tolerance) {
+    return LeakageVerdict::NotPrefixConsistent;
+  }
+  return LeakageVerdict::CausalConsistent;
+}
+
 std::string leakage_verdict(const LeakageReport& report, const LeakageThresholds& thresholds) {
   std::ostringstream verdict;
   verdict << std::fixed << std::setprecision(4);
-  if (report.future_logit_change > thresholds.future_change_tolerance) {
-    verdict << "LEAKS (future tail moves past logits by " << report.future_logit_change << ")";
-  } else if (report.position0_loss < thresholds.honest_position0_loss_floor) {
-    verdict << "LEAKS (reads future)";
-  } else if (report.prefix_logit_change > thresholds.prefix_change_tolerance) {
-    verdict << "NOT PREFIX-CONSISTENT (logits depend on total length, delta " << report.prefix_logit_change << ")";
-  } else {
-    verdict << "causal-consistent";
+  switch (classify_leakage(report, thresholds)) {
+    case LeakageVerdict::FutureTailMovesPast:
+      verdict << "LEAKS (future tail moves past logits by " << report.future_logit_change << ")";
+      break;
+    case LeakageVerdict::ReadsFutureAtPositionZero:
+      verdict << "LEAKS (reads future)";
+      break;
+    case LeakageVerdict::NotPrefixConsistent:
+      verdict << "NOT PREFIX-CONSISTENT (logits depend on total length, delta " << report.prefix_logit_change << ")";
+      break;
+    case LeakageVerdict::CausalConsistent:
+      verdict << "causal-consistent";
+      break;
   }
   return verdict.str();
 }
 
 bool is_causal_consistent(const LeakageReport& report, const LeakageThresholds& thresholds) {
-  return leakage_verdict(report, thresholds) == "causal-consistent";
+  return classify_leakage(report, thresholds) == LeakageVerdict::CausalConsistent;
 }
 
 LeakageReport probe_leakage(const Gpt2ModelSpec& spec, const NamedParameters& parameters,

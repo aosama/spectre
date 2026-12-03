@@ -225,6 +225,72 @@ TEST(ExperimentConfig, should_reject_invalid_leakage_settings) {
                std::invalid_argument);
 }
 
+namespace {
+
+const char* const kGpuProfileYaml = R"(
+gpu_profile:
+  mixer: spectre
+  sequence_length: 2048
+  d_model: 768
+  head_count: 12
+  output_directory: runs/gpu_profile
+  report_title: "one layer"
+)";
+
+std::string gpu_profile_with(const std::string& original_line, const std::string& replacement_line) {
+  std::string yaml_text = kGpuProfileYaml;
+  yaml_text.replace(yaml_text.find(original_line), original_line.size(), replacement_line);
+  return yaml_text;
+}
+
+}  // namespace
+
+TEST(ExperimentConfig, should_parse_the_gpu_profile_section) {
+  const mixbench::GpuProfileConfig& profile =
+      mixbench::require_gpu_profile(mixbench::parse_experiment_config(kGpuProfileYaml));
+  EXPECT_EQ(profile.mixer_name, "spectre");
+  EXPECT_EQ(profile.sequence_length, 2048);
+  EXPECT_EQ(profile.d_model, 768);
+  EXPECT_EQ(profile.head_count, 12);
+  EXPECT_EQ(profile.output_directory, "runs/gpu_profile");
+  EXPECT_EQ(profile.report_title, "one layer");
+}
+
+TEST(ExperimentConfig, should_accept_a_one_token_one_head_gpu_profile) {
+  const std::string twelve_heads = "head_count: 12";
+  std::string yaml_text = gpu_profile_with("sequence_length: 2048", "sequence_length: 1");
+  yaml_text.replace(yaml_text.find(twelve_heads), twelve_heads.size(), "head_count: 1");
+  const mixbench::ExperimentConfig experiment = mixbench::parse_experiment_config(yaml_text);
+  EXPECT_EQ(mixbench::require_gpu_profile(experiment).sequence_length, 1);
+  EXPECT_EQ(mixbench::require_gpu_profile(experiment).head_count, 1);
+}
+
+TEST(ExperimentConfig, should_reject_invalid_gpu_profile_settings) {
+  EXPECT_THROW(mixbench::parse_experiment_config(gpu_profile_with("sequence_length: 2048", "sequence_length: 0")),
+               std::invalid_argument);
+  EXPECT_THROW(mixbench::parse_experiment_config(gpu_profile_with("head_count: 12", "head_count: 7")),
+               std::invalid_argument);
+  EXPECT_THROW(mixbench::parse_experiment_config(gpu_profile_with("mixer: spectre", "mixer: \"\"")),
+               std::invalid_argument);
+  EXPECT_THROW(mixbench::parse_experiment_config(gpu_profile_with("output_directory: runs/gpu_profile",
+                                                                  "output_directory: \"\"")),
+               std::invalid_argument);
+  // The layer count is fixed at one; a key that implies more layers is unknown, not ignored.
+  EXPECT_THROW(mixbench::parse_experiment_config(gpu_profile_with("head_count: 12", "head_count: 12\n  layers: 2")),
+               std::invalid_argument);
+  EXPECT_THROW(mixbench::require_gpu_profile(mixbench::parse_experiment_config("compute:\n  device: gpu\n")),
+               std::invalid_argument);
+}
+
+TEST(ExperimentConfig, should_load_the_shipped_gpu_profile_config) {
+  const std::filesystem::path config_directory(MIXBENCH_CONFIG_DIR);
+  const mixbench::ExperimentConfig experiment =
+      mixbench::load_experiment_config(config_directory / "gpu-profile-spectre.yaml");
+  EXPECT_EQ(mixbench::require_gpu_profile(experiment).mixer_name, "spectre");
+  EXPECT_EQ(experiment.compute.device, mixbench::ComputeDeviceKind::Gpu);
+  EXPECT_NE(experiment.method_sections.at("spectre").find("n_fft: 1024"), std::string::npos);
+}
+
 TEST(CommandLine, should_require_exactly_one_config_path) {
   std::ostringstream usage;
   char program[] = "mixbench_train";

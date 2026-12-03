@@ -14,8 +14,8 @@ namespace mixbench {
 
 namespace {
 
-constexpr std::array<std::string_view, 8> kTopLevelKeys = {
-    "compute", "gpt2", "data", "methods", "training", "eval", "leakage", "scaling"};
+constexpr std::array<std::string_view, 9> kTopLevelKeys = {
+    "compute", "gpt2", "data", "methods", "training", "eval", "leakage", "scaling", "gpu_profile"};
 
 constexpr std::array<std::string_view, 2> kComputeKeys = {"device", "matmul_precision"};
 constexpr std::array<std::string_view, 2> kGpt2Keys = {"head_count", "weights_path"};
@@ -50,6 +50,8 @@ constexpr std::array<std::string_view, 5> kScalingCaseKeys = {"label", "mixer", 
                                                               "maximum_time_slope"};
 constexpr std::array<std::string_view, 6> kLeakageKeys = {"mixer",          "split",          "block_count",
                                                           "split_position", "prefix_lengths", "checkpoint_path"};
+constexpr std::array<std::string_view, 6> kGpuProfileKeys = {"mixer",      "sequence_length", "d_model",
+                                                             "head_count", "output_directory", "report_title"};
 
 template <std::size_t key_count>
 bool is_known_key(const std::string& key_name, const std::array<std::string_view, key_count>& known_keys) {
@@ -374,6 +376,24 @@ ScalingBenchmarkConfig read_scaling(const YAML::Node& section) {
   return benchmark;
 }
 
+GpuProfileConfig read_gpu_profile(const YAML::Node& section) {
+  reject_unknown_keys(section, "gpu_profile", kGpuProfileKeys);
+  GpuProfileConfig profile;
+  profile.mixer_name = read_mixer_name(section, "gpu_profile");
+  profile.sequence_length = read_int(section, "gpu_profile", "sequence_length");
+  profile.d_model = read_int(section, "gpu_profile", "d_model");
+  profile.head_count = read_int(section, "gpu_profile", "head_count");
+  profile.output_directory = read_text(section, "gpu_profile", "output_directory");
+  profile.report_title = read_text(section, "gpu_profile", "report_title");
+  require_positive(profile.sequence_length, "sequence_length");
+  require_positive(profile.d_model, "d_model");
+  require_positive(profile.head_count, "head_count");
+  if (profile.d_model % profile.head_count != 0 || profile.output_directory.empty()) {
+    throw std::invalid_argument("gpu_profile head_count must divide d_model and output_directory must be non-empty");
+  }
+  return profile;
+}
+
 template <typename section_type>
 const section_type& require_section(const std::optional<section_type>& section, const char* section_name) {
   if (!section) {
@@ -430,6 +450,9 @@ ExperimentConfig parse_experiment_config(const std::string& yaml_text) {
   if (document["scaling"]) {
     experiment.scaling = read_scaling(require_mapping(document, "scaling"));
   }
+  if (document["gpu_profile"]) {
+    experiment.gpu_profile = read_gpu_profile(require_mapping(document, "gpu_profile"));
+  }
   return experiment;
 }
 
@@ -469,6 +492,10 @@ const TrainingRunConfig& require_training_run(const ExperimentConfig& experiment
 
 const ScalingBenchmarkConfig& require_scaling(const ExperimentConfig& experiment) {
   return require_section(experiment.scaling, "scaling");
+}
+
+const GpuProfileConfig& require_gpu_profile(const ExperimentConfig& experiment) {
+  return require_section(experiment.gpu_profile, "gpu_profile");
 }
 
 const LeakageProbeConfig& require_leakage(const ExperimentConfig& experiment) {

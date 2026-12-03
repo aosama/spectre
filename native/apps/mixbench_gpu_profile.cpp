@@ -1,18 +1,17 @@
-// GPU kernel profile of one SPECTRE mixer layer, run through the MLX
-// performance profiler. The question (Issue #5, T4.3 follow-up): which kernels
-// dominate the SPECTRE path on the GPU?
+// GPU kernel profile of one mixer layer, run through the MLX performance
+// profiler (Issue #5, T4.3). The question: which kernels dominate a method's
+// forward pass on the GPU? Any registered mixer can be profiled; the YAML
+// `gpu_profile` section names it and `methods` carries its settings (D4).
 //
-// The harness is orchestration only. It wraps the SPECTRE layer's forward pass
-// in the profiler's GraphFactory seam (a fresh, unevaluated graph per pass),
-// measures it with the profiler's four passes, writes a Spark-style HTML report
-// plus its measurement JSON, then prints the kernels that consumed the most GPU
-// compute. The graph is built the way the scaling bench builds every method:
-// random GPT-2-shaped softmax-attention tensors for one block, handed to the
-// mixer's own transplant_block, so SPECTRE runs its real kernels.
+// The harness is orchestration only. It wraps one mixer call in the profiler's
+// GraphFactory seam (a fresh, unevaluated graph per pass), measures it with the
+// profiler's passes, writes an HTML report plus its measurement JSON, then
+// prints the kernels that consumed the most GPU compute. The layer is built by
+// measured_layer_parameters, the same function the scaling benchmark uses, so a
+// profile explains the graph whose slope bench-scaling.yaml fits.
 //
-// This tool measures exactly one mixer layer. build_fresh_graph() calls the
-// mixer once at layer index 0; no option changes how many layers the graph
-// contains. The measurement it writes is therefore a single-layer profile.
+// This tool measures exactly one mixer layer, and the config has no key that
+// changes that. Kernel shares from it are not a complexity claim.
 
 #include <algorithm>
 #include <chrono>
@@ -39,10 +38,11 @@
 #include "report_writer.h"
 #include "timeline_console.h"
 
+#include "mixbench/command_line.hpp"
+#include "mixbench/experiment_config.hpp"
 #include "mixbench/gpt2_architecture.hpp"
-#include "mixbench/gpu_profile_arguments.hpp"
-#include "mixbench/mixer_registry.hpp"
-#include "mixbench/method_sections.hpp"
+#include "mixbench/measured_layer.hpp"
+#include "mixbench/model_assembly.hpp"
 #include "mixbench/named_parameters.hpp"
 #include "mixbench/token_mixer.hpp"
 
@@ -54,13 +54,13 @@ using mlx_perf::NodeTimeline;
 namespace mixbench {
 namespace {
 
-// One SPECTRE block's forward pass, rebuilt unevaluated on every call. The
+// One mixer layer's forward pass, rebuilt unevaluated on every call. The
 // profiler asks the factory once per measurement pass (a dozen or more), and
 // each ask must be a brand-new graph: evaluation materializes and detaches the
 // nodes, so a reused graph would be empty on the second pass.
-class SpectreForwardGraphFactory : public mlx_perf::GraphFactory {
+class MixerForwardGraphFactory : public mlx_perf::GraphFactory {
  public:
-  SpectreForwardGraphFactory(std::shared_ptr<const TokenMixer> mixer, Gpt2Architecture architecture,
+  MixerForwardGraphFactory(std::shared_ptr<const TokenMixer> mixer, Gpt2Architecture architecture,
                              NamedParameters parameters, mx::array input, mx::StreamOrDevice stream)
       : mixer_(std::move(mixer)),
         architecture_(std::move(architecture)),
@@ -69,11 +69,10 @@ class SpectreForwardGraphFactory : public mlx_perf::GraphFactory {
         stream_(std::move(stream)) {}
 
   std::vector<mx::array> build_fresh_graph() const override {
-    return {mixer_->mix(parameters_, kLayerIndex, architecture_, input_, Gpt2ForwardOptions{}, stream_)};
+    return {mixer_->mix(parameters_, kMeasuredLayerIndex, architecture_, input_, Gpt2ForwardOptions{}, stream_)};
   }
 
  private:
-  static constexpr int kLayerIndex = 0;
   std::shared_ptr<const TokenMixer> mixer_;
   Gpt2Architecture architecture_;
   NamedParameters parameters_;
@@ -81,77 +80,42 @@ class SpectreForwardGraphFactory : public mlx_perf::GraphFactory {
   mx::StreamOrDevice stream_;
 };
 
-// YAML text of the SPECTRE method section: the same settings the scaling bench
-// passes as `methods.spectre`. n_fft is fixed here (the profile is one fixed
-// block, not a length sweep), so the spectral kernels are the same size as the
-// window being transformed.
-std::string spectre_settings_yaml(const GpuProfileArguments& args) {
-  std::ostringstream yaml;
-  yaml << "d_model: " << args.d_model << '\n'
-       << "head_count: " << args.head_count << '\n'
-       << "n_fft: " << args.n_fft << '\n'
-       << "gate_hidden_width: 64\n"
-       << "causal_chunk_count: 4\n"
-       << "gate_pooling: causal_prefix_mean\n";
-  return yaml.str();
-}
-
-// Random GPT-2-shaped tensors for one block, then the mixer's own warm start,
-// so every mixer is measured the way it is trained (see scaling_benchmark.cpp).
-NamedParameters measured_layer_parameters(const TokenMixer& mixer, const Gpt2Architecture& architecture,
-                                          mx::StreamOrDevice stream) {
-  const int d_model = architecture.d_model;
-  const float projection_scale = 1.0f / static_cast<float>(d_model);
-  NamedParameters parameters;
-  parameters.emplace(block_parameter_name(0, "mixer.qkv_weight"),
-                     mx::multiply(mx::random::normal({d_model, 3 * d_model}, mx::float32, 0.0f, 1.0f,
-                                                     mx::random::key(1u), stream),
-                                  mx::array(projection_scale), stream));
-  parameters.emplace(block_parameter_name(0, "mixer.qkv_bias"), mx::zeros({3 * d_model}, mx::float32, stream));
-  parameters.emplace(block_parameter_name(0, "mixer.output_weight"),
-                     mx::multiply(mx::random::normal({d_model, d_model}, mx::float32, 0.0f, 1.0f,
-                                                     mx::random::key(2u), stream),
-                                  mx::array(projection_scale), stream));
-  parameters.emplace(block_parameter_name(0, "mixer.output_bias"), mx::zeros({d_model}, mx::float32, stream));
-  mixer.transplant_block(parameters, 0, architecture, stream);
-  return parameters;
-}
-
-// The heaviest kernel first, so the caller can take the top k. A node is any
-// primitive in the timeline; its compute slice is the profiler's GPU-measured
-// executor time for that one command buffer.
+// A node is any primitive in the timeline; its compute slice is the profiler's
+// GPU-measured executor time for that one command buffer.
 double node_compute_microseconds(const NodeTimeline& node) { return node.breakdown.compute_microseconds; }
+
+bool uses_more_gpu_compute(const NodeTimeline& first_node, const NodeTimeline& second_node) {
+  return node_compute_microseconds(first_node) > node_compute_microseconds(second_node);
+}
 
 // The kernels that ate the most GPU time, top first. The profiler times each
 // MLX primitive individually, so a "kernel" is one primitive (MatMul, irfft,
-// the custom spectral gate, …); the heaviest ones are the SPECTRE path's hot
-// spots. Prints the top k plus the total measured GPU compute.
-void print_top_kernels(const mlx_perf::VariantMeasurement& measurement, int top_k) {
-  std::vector<NodeTimeline> ranked = measurement.gpu_timeline.nodes;
-  std::sort(ranked.begin(), ranked.end(),
-            [](const NodeTimeline& a, const NodeTimeline& b) {
-              return node_compute_microseconds(a) > node_compute_microseconds(b);
-            });
-
-  const double total_gpu_us = measurement.gpu_timeline.measured_gpu_compute_microseconds;
-  const int shown = std::min(top_k, static_cast<int>(ranked.size()));
-  std::cout << "\nTop " << shown << " kernels by GPU compute:\n";
-  for (int rank = 0; rank < shown; ++rank) {
-    const NodeTimeline& node = ranked[rank];
+// ...); the heaviest ones are the method's hot spots. Prints the top
+// `kernel_count` plus the total measured GPU compute.
+void print_top_kernels(const mlx_perf::VariantMeasurement& measurement, int kernel_count) {
+  std::vector<NodeTimeline> nodes_by_compute = measurement.gpu_timeline.nodes;
+  std::sort(nodes_by_compute.begin(), nodes_by_compute.end(), uses_more_gpu_compute);
+  const double total_gpu_microseconds = measurement.gpu_timeline.measured_gpu_compute_microseconds;
+  const int printed_kernel_count = std::min(kernel_count, static_cast<int>(nodes_by_compute.size()));
+  std::cout << "\nTop " << printed_kernel_count << " kernels by GPU compute:\n";
+  for (int rank = 0; rank < printed_kernel_count; ++rank) {
+    const NodeTimeline& node = nodes_by_compute[rank];
     const mlx_perf::GraphNode* graph_node = node.node;
-    const double compute = node_compute_microseconds(node);
-    const double share = total_gpu_us > 0.0 ? 100.0 * compute / total_gpu_us : 0.0;
+    const double node_microseconds = node_compute_microseconds(node);
+    const double compute_share_percent =
+        total_gpu_microseconds > 0.0 ? 100.0 * node_microseconds / total_gpu_microseconds : 0.0;
     std::cout << "  #" << rank << "  " << (graph_node ? graph_node->kernel_name : "(leaf)") << "  "
-              << (graph_node ? graph_node->op_name : "-") << "  " << compute << " us  " << share << "%\n";
+              << (graph_node ? graph_node->op_name : "-") << "  " << node_microseconds << " us  "
+              << compute_share_percent << "%\n";
   }
-  std::cout << "\nTotal measured GPU compute: " << total_gpu_us << " us over "
+  std::cout << "\nTotal measured GPU compute: " << total_gpu_microseconds << " us over "
             << measurement.gpu_timeline.gpu_measured_node_count << " nodes.\n";
 }
 
 // Write the measurement JSON and the self-contained HTML+DOT report, reporting
 // the paths actually written (empty when the directory could not be created).
-void write_reports(const mlx_perf::VariantMeasurement& measurement, const GpuProfileArguments& args) {
-  const std::filesystem::path output_path(args.output_directory);
+void write_reports(const mlx_perf::VariantMeasurement& measurement, const GpuProfileConfig& profile) {
+  const std::filesystem::path output_path(profile.output_directory);
   std::error_code make_directory_error;
   std::filesystem::create_directories(output_path, make_directory_error);
   if (make_directory_error) {
@@ -159,14 +123,14 @@ void write_reports(const mlx_perf::VariantMeasurement& measurement, const GpuPro
     return;
   }
 
-  const std::string file_base = args.variant_name;
+  const std::string file_base = profile.mixer_name;
   const std::string measurement_json = mlx_perf::write_json(mlx_perf::build_measurement_document(measurement));
   mlx_perf::write_measurement_file(measurement, output_path.string(), file_base);
 
   // ReportInputs holds references into `measurement`, so it is built as an
   // aggregate right here rather than default-constructed and assigned.
   mlx_perf::ReportInputs report_inputs{
-      .report_title = args.report_title,
+      .report_title = profile.report_title,
       .timeline_graph = measurement.timeline_graph,
       .gpu_timeline = measurement.gpu_timeline,
       .serial_telemetry = measurement.serial_telemetry,
@@ -181,7 +145,7 @@ void write_reports(const mlx_perf::VariantMeasurement& measurement, const GpuPro
   }
 }
 
-// One GPU stream is enough for the single-stream SPECTRE forward; the map the
+// One GPU stream is enough for a single-stream mixer forward; the map the
 // profiler needs keys that stream by its index.
 std::unordered_map<int, mx::Stream> single_gpu_stream_map() {
   const mx::Stream gpu_stream = mx::default_stream(mx::default_device());
@@ -190,57 +154,36 @@ std::unordered_map<int, mx::Stream> single_gpu_stream_map() {
 
 }  // namespace
 
-// Entry point, kept out of main() so it can be unit-tested like the other apps.
-int run_gpu_profile(int argc, char** argv) {
-  bool requested_help = false;
-  const std::optional<GpuProfileArguments> parsed =
-      parse_gpu_profile_arguments(argc, argv, std::cerr, &requested_help);
-  if (requested_help) {
-    return 0;
+// The profiler needs the GPU and full float32 matmul like every other app, so
+// the compute section is applied first; profiling MLX's default TF32 path would
+// explain a different kernel mix than the one the scaling sweep measured.
+int run_gpu_profile(const ExperimentConfig& experiment) {
+  apply_compute_config(experiment);
+  if (experiment.compute.device != ComputeDeviceKind::Gpu) {
+    throw std::invalid_argument("the GPU kernel profile needs compute.device: gpu");
   }
-  if (!parsed) {
-    return 2;  // bad invocation, not a measurement outcome
-  }
-  const GpuProfileArguments args = *parsed;
-
-  // Build one SPECTRE block: the mixer from its YAML settings, random GPT-2-shaped
-  // parameters, and the materialized input the forward runs over.
-  const MethodSections method_sections{{"spectre", spectre_settings_yaml(args)}};
-  const std::shared_ptr<const TokenMixer> mixer = make_token_mixer("spectre", method_sections);
+  const GpuProfileConfig& profile = require_gpu_profile(experiment);
+  const std::shared_ptr<const TokenMixer> mixer = mixer_for_experiment(experiment, profile.mixer_name);
   const mx::Stream stream = mx::default_stream(mx::default_device());
+  // layer_count is 1 because the graph holds one mixer call. The vocabulary is
+  // GPT-2's only to keep the architecture valid; no embedding runs.
+  const Gpt2Architecture architecture{/*vocabulary_size*/ 50257, /*context_length*/ profile.sequence_length,
+                                      /*d_model*/ profile.d_model, /*layer_count*/ 1,
+                                      /*head_count*/ profile.head_count, /*mlp_width*/ 4 * profile.d_model};
+  NamedParameters parameters = measured_layer_parameters(*mixer, architecture, stream);
+  mx::array hidden = scaled_normal({1, profile.sequence_length, profile.d_model}, 1.0f, 3, stream);
+  mx::eval(hidden);  // materialized once, so every profiled pass starts from the same leaf
+  MixerForwardGraphFactory factory(mixer, architecture, std::move(parameters), std::move(hidden), stream);
 
-  // layer_count is 1 because the graph contains one mixer call, not because
-  // GPT-2 small has one block. The architecture is carried only for the mixer's
-  // own shape; the profile does not run the transformer stack.
-  const Gpt2Architecture architecture{50257,          /*vocabulary_size*/
-                                      args.sequence_length, /*context_length*/
-                                      args.d_model,         /*d_model*/
-                                      /*layer_count*/ 1,
-                                      args.head_count,      /*head_count*/
-                                      4 * args.d_model};    /*mlp_width*/
-  const NamedParameters parameters = measured_layer_parameters(*mixer, architecture, stream);
-
-  // A single materialized input the forward runs over; the factory rebuilds the
-  // graph from it on every measurement pass.
-  const mx::Shape hidden_shape{1, args.sequence_length, args.d_model};
-  mx::array hidden =
-      mx::multiply(mx::random::normal(hidden_shape, mx::float32, 0.0f, 1.0f, mx::random::key(3u), stream),
-                   mx::array(1.0f), stream);
-  mx::eval(hidden);
-
-  SpectreForwardGraphFactory factory(mixer, architecture, std::move(parameters), std::move(hidden), stream);
-  const std::unordered_map<int, mx::Stream> stream_map = single_gpu_stream_map();
-
-  std::cout << "measuring " << args.variant_name << " (n=" << args.sequence_length << ", n_fft=" << args.n_fft
-            << ", one layer) on " << stream.device.type << " ...\n";
-  const mlx_perf::VariantMeasurement measurement = mlx_perf::measure_variant(args.variant_name, factory, stream_map);
-
+  std::cout << "measuring " << profile.mixer_name << " (n=" << profile.sequence_length << ", one layer) on "
+            << stream.device.type << " ...\n";
+  const mlx_perf::VariantMeasurement measurement =
+      mlx_perf::measure_variant(profile.mixer_name, factory, single_gpu_stream_map());
   std::cout << "\n";
   mlx_perf::print_job_summary(measurement.job_totals, measurement.gpu_timeline);
   mlx_perf::print_node_table(measurement.gpu_timeline);
-
-  write_reports(measurement, args);
-  print_top_kernels(measurement, /*top_k*/ 15);
+  write_reports(measurement, profile);
+  print_top_kernels(measurement, /*kernel_count*/ 15);
   return 0;
 }
 
@@ -248,7 +191,11 @@ int run_gpu_profile(int argc, char** argv) {
 
 int main(int argc, char** argv) {
   try {
-    return mixbench::run_gpu_profile(argc, argv);
+    const auto experiment = mixbench::load_experiment_from_command(argc, argv, std::cerr);
+    if (!experiment) {
+      return 2;  // bad invocation, not a measurement outcome
+    }
+    return mixbench::run_gpu_profile(*experiment);
   } catch (const std::exception& error) {
     std::cerr << "error: " << error.what() << '\n';
     return 1;

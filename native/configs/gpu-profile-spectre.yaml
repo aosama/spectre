@@ -1,0 +1,25 @@
+# T4.3 GPU kernel profile: where one mixer layer's forward spends GPU time.
+# One layer, one length. This explains the cost of one call; it is not a
+# complexity measurement (that is bench-scaling.yaml), and the profiler's
+# per-node instrumentation changes timing relative to an ordinary forward.
+#
+# Build the standalone tool first (native/tools/gpu_profile/CMakeLists.txt), then:
+#   native/tools/gpu_profile/build/mixbench_gpu_profile --config native/configs/gpu-profile-spectre.yaml
+# To profile another method, change gpu_profile.mixer and its methods entry.
+compute:
+  device: gpu
+methods:
+  spectre:
+    d_model: 768
+    head_count: 12
+    n_fft: 1024
+    gate_hidden_width: 64
+    causal_chunk_count: 4
+    gate_pooling: causal_prefix_mean
+gpu_profile:
+  mixer: spectre
+  sequence_length: 2048
+  d_model: 768
+  head_count: 12
+  output_directory: runs/gpu_profile
+  report_title: "SPECTRE forward, one layer: GPU kernel profile"

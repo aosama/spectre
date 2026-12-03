@@ -105,6 +105,18 @@ struct ScalingBenchmarkConfig {
   std::vector<ScalingCaseConfig> cases;
 };
 
+// The `gpu_profile` section, read by mixbench_gpu_profile (T4.3). The profile
+// is one mixer layer's forward at one length; the mixer's own settings come from
+// the `methods` section, as for every other app.
+struct GpuProfileConfig {
+  std::string mixer_name;
+  int sequence_length = 0;
+  int d_model = 0;
+  int head_count = 0;
+  std::string output_directory;
+  std::string report_title;
+};
+
 struct ExperimentConfig {
   // `methods:` children, as YAML text; each method parses its own (method_sections.hpp).
   MethodSections method_sections;
@@ -115,6 +127,7 @@ struct ExperimentConfig {
   std::optional<EvaluationConfig> evaluation;
   std::optional<LeakageProbeConfig> leakage;
   std::optional<ScalingBenchmarkConfig> scaling;
+  std::optional<GpuProfileConfig> gpu_profile;
 };
 
 // Throws std::invalid_argument for an unknown key, a missing required key, or a
@@ -134,5 +147,6 @@ const TrainingRunConfig& require_training_run(const ExperimentConfig& experiment
 const EvaluationConfig& require_evaluation(const ExperimentConfig& experiment);
 const LeakageProbeConfig& require_leakage(const ExperimentConfig& experiment);
 const ScalingBenchmarkConfig& require_scaling(const ExperimentConfig& experiment);
+const GpuProfileConfig& require_gpu_profile(const ExperimentConfig& experiment);
 
 }  // namespace mixbench

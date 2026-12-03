@@ -58,8 +58,14 @@ struct LeakageReport {
   double prefix_logit_change = 0;
 };
 
-// "LEAKS (...)", "NOT PREFIX-CONSISTENT (...)" or "causal-consistent", checked in
-// the Python order: the tail test, then position 0, then prefix consistency.
+// What the probe concluded, checked in the Python order: the tail test, then
+// position 0, then prefix consistency. Callers branch on this, never on the
+// wording of the printed verdict.
+enum class LeakageVerdict { CausalConsistent, FutureTailMovesPast, ReadsFutureAtPositionZero, NotPrefixConsistent };
+
+LeakageVerdict classify_leakage(const LeakageReport& report, const LeakageThresholds& thresholds = {});
+
+// The printed form: "LEAKS (...)", "NOT PREFIX-CONSISTENT (...)" or "causal-consistent".
 std::string leakage_verdict(const LeakageReport& report, const LeakageThresholds& thresholds = {});
 
 bool is_causal_consistent(const LeakageReport& report, const LeakageThresholds& thresholds = {});

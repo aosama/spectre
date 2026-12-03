@@ -75,10 +75,12 @@ set(MIXBENCH_TEST_LIBRARIES "")
 include(methods/softmax_attention/method.cmake)
 include(methods/spectre/method.cmake)
 
-# The scaling benchmark (Issue #5, T4.2) is not an attention method, so it lives
-# under src/bench and is wired here rather than in a method.cmake. Its test suite
+# The scaling benchmark (T4.2) and the layer it shares with the GPU kernel
+# profile (T4.3) are not attention methods, so they live under src/bench and are
+# wired here rather than in a method.cmake. Its test suite
 # is the performance-measurement suite, which the presets exclude and run explicitly.
 set(MIXBENCH_BENCH_SOURCES
+  ${CMAKE_CURRENT_LIST_DIR}/src/bench/measured_layer.cpp
   ${CMAKE_CURRENT_LIST_DIR}/src/bench/scaling_report.cpp
   ${CMAKE_CURRENT_LIST_DIR}/src/bench/scaling_benchmark.cpp)
 set(MIXBENCH_BENCH_TEST_SOURCES
@@ -109,7 +111,6 @@ add_library(mixbench_core STATIC
   src/eval/perplexity.cpp
   src/eval/leakage_probe.cpp
   src/cli/command_line.cpp
-  src/cli/gpu_profile_arguments.cpp
   ${MIXBENCH_METHOD_SOURCES}
   ${MIXBENCH_BENCH_SOURCES})
 target_include_directories(mixbench_core PUBLIC include ${MIXBENCH_METHOD_INCLUDE_DIRECTORIES})
@@ -154,7 +155,7 @@ mixbench_add_test_suite(mixbench_unit_tests unit
   tests/unit/test_checkpoint.cpp
   tests/unit/test_trainer.cpp
   tests/unit/test_leakage_probe.cpp
-  tests/unit/test_gpu_profile_arguments.cpp
+  tests/unit/test_scaling_report.cpp
   ${MIXBENCH_UNIT_TEST_SOURCES})
 
 # Component tests exercise several modules against committed fixtures from the Python reference.

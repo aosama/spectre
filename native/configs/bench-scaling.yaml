@@ -44,9 +44,11 @@ scaling:
         gate_hidden_width: 64
         causal_chunk_count: 4
         gate_pooling: causal_prefix_mean
-    # Softmax attention: the n x n score matrix is quadratic, so its time grows
+    # Softmax attention: the n x n score work is quadratic, so its time grows
     # faster than either SPECTRE case as n grows. MLX's fused SDPA keeps memory
-    # near-linear (no O(n^2) materialization), so it runs the full range just
-    # like the SPECTRE cases and shows its true quadratic exponent.
+    # near-linear (no O(n^2) materialization), so it runs the full range like the
+    # SPECTRE cases. The fitted slope over 1k-64k is below 2 (1.72 on the
+    # 2026-12-01 GPU sweep) because short lengths are overhead-bound; it is the
+    # comparison curve, not a clean quadratic.
     - label: "softmax attention"
       mixer: softmax

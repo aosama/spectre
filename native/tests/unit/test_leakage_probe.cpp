@@ -73,6 +73,19 @@ TEST(LeakageVerdict, should_accept_values_exactly_at_each_threshold) {
   EXPECT_TRUE(mixbench::is_causal_consistent(report, thresholds));
 }
 
+TEST(LeakageVerdict, should_classify_each_failure_without_reading_the_printed_text) {
+  mixbench::LeakageReport tail_report = honest_report();
+  tail_report.future_logit_change = 0.5;
+  mixbench::LeakageReport position0_report = honest_report();
+  position0_report.position0_loss = 0.0028;
+  mixbench::LeakageReport prefix_report = honest_report();
+  prefix_report.prefix_logit_change = 2.4;
+  EXPECT_EQ(mixbench::classify_leakage(honest_report()), mixbench::LeakageVerdict::CausalConsistent);
+  EXPECT_EQ(mixbench::classify_leakage(tail_report), mixbench::LeakageVerdict::FutureTailMovesPast);
+  EXPECT_EQ(mixbench::classify_leakage(position0_report), mixbench::LeakageVerdict::ReadsFutureAtPositionZero);
+  EXPECT_EQ(mixbench::classify_leakage(prefix_report), mixbench::LeakageVerdict::NotPrefixConsistent);
+}
+
 TEST(LeakageVerdict, should_print_every_test_and_the_verdict) {
   const std::string text = mixbench::format_leakage_report("softmax", honest_report());
   for (const char* expected : {"A. loss at position 0", "B. mean loss", "C. loss before split", "D. past-logit",
