@@ -2,7 +2,7 @@
 
 **Unsquare** is research toward taking the square out of attention: converting a pretrained softmax-attention language model into one whose every layer costs O(n log n), or anything else without the n² penalty, while keeping as much of the original model's quality as possible. The end state is a converter: give it a model's weights, get back the same model, unsquared.
 
-The roadmap and its acceptance bar are in [Issue #15](https://github.com/aosama/spectre/issues/15). In short, a method counts when:
+The roadmap and its acceptance bar are in [Issue #15](https://github.com/aosama/unsquare/issues/15). In short, a method counts when:
 - every layer is sub-quadratic;
 - it passes the causality probe;
 - its perplexity is within 1.10× of a softmax model fine-tuned the same way.
@@ -28,7 +28,7 @@ SPECTRE stays on the bench as the first method measured, and its history is kept
 ## Where everything is
 
 ```
-spectre/
+unsquare/
 ├── native/            # ALL research code: C++20 + MLX bench, one folder per method  (ours)
 │   ├── src/ include/  #   shared bench: GPT-2, trainer, eval, probes (namespace mixbench)
 │   ├── methods/       #   one folder per token mixer: spectre/, softmax_attention/
