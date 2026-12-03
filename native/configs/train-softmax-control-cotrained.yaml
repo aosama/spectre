@@ -1,9 +1,10 @@
-# E0.1 (#25): the fine-tuned softmax control. Pretrained GPT-2 small with every parameter trainable
-# (backbone at the co-training learning-rate scale), trained with exactly the recipe the SPECTRE runs got
-# (same data, steps, schedule, dropout, frozen backbone). Its test perplexity, not the
-# zero-shot 30.33, is the number every mixer's perplexity is divided by (#15).
+# E0.1 (#25): the co-trained softmax control. Pretrained GPT-2 small with every parameter
+# trainable (the backbone at the co-training learning-rate scale), on the same data, steps,
+# schedule and dropout as the SPECTRE co-trained run. Hedgehog's reference number is a full
+# fine-tune, so the divisor in #15 is the lower test perplexity of this run and the
+# frozen-backbone control (train-softmax-control.yaml), not the zero-shot 30.33.
 #
-# Run:  native/build/dev-local/mixbench_train --config native/configs/train-softmax-control.yaml
+# Run:  native/build/dev-local/mixbench_train --config native/configs/train-softmax-control-cotrained.yaml
 compute:
   device: gpu
   matmul_precision: float32
