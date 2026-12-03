@@ -325,6 +325,10 @@ OptimizerStepOutcome one_optimizer_step(NamedParameters& parameters, OptimizerMo
 }
 
 TrainingReport run_training(const ExperimentConfig& experiment, std::ostream& output) {
+  // The budget covers the whole invocation, loading included. Starting the clock
+  // just before the loop let two steady_clock reads one 24 MHz tick apart return
+  // the same time, so a 1e-9 s budget sometimes ran a step (a flaky test).
+  const auto training_started = std::chrono::steady_clock::now();
   apply_compute_config(experiment);
   const TrainingRunConfig& training = require_training_run(experiment);
   mx::random::seed(static_cast<std::uint64_t>(training.seed));
@@ -337,7 +341,6 @@ TrainingReport run_training(const ExperimentConfig& experiment, std::ostream& ou
                                   std::to_string(epoch_step_count));
   ProgressReporter reporter("train", output, true);
   [[maybe_unused]] const TrainingStopSignals stop_signals;
-  const auto training_started = std::chrono::steady_clock::now();
   std::string stop_reason = "completed";
   while (run.completed_steps < total_steps) {
     stop_reason = stop_reason_before_step(training, training_started);
