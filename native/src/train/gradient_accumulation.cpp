@@ -32,8 +32,8 @@ void add_scaled_gradient(std::vector<mx::array>& accumulated, const std::vector<
     return;
   }
   for (std::size_t gradient_index = 0; gradient_index < accumulated.size(); ++gradient_index) {
-    const mx::array scaled = mx::divide(gradients[gradient_index], mx::array(divisor), stream);
-    accumulated[gradient_index] = mx::add(accumulated[gradient_index], scaled, stream);
+    const mx::array micro_batch_share = mx::divide(gradients[gradient_index], mx::array(divisor), stream);
+    accumulated[gradient_index] = mx::add(accumulated[gradient_index], micro_batch_share, stream);
   }
 }
 

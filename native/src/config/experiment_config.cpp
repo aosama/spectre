@@ -11,6 +11,7 @@
 #include <yaml-cpp/yaml.h>
 
 #include "distillation_section.hpp"
+#include "probe_section.hpp"
 #include "yaml_fields.hpp"
 
 
@@ -473,9 +474,9 @@ std::vector<std::string> read_train_parquet_paths(const YAML::Node& section) {
   return yaml_fields::read_text_list(section, "tokenize", "train_parquet_paths");
 }
 
-WikiText2TokenizeConfig read_tokenize(const YAML::Node& section) {
+WikiTextTokenizeConfig read_tokenize(const YAML::Node& section) {
   reject_unknown_keys(section, "tokenize", kTokenizeKeys);
-  WikiText2TokenizeConfig tokenize;
+  WikiTextTokenizeConfig tokenize;
   tokenize.vocabulary_path = read_non_empty_text(section, "tokenize", "vocabulary_path");
   tokenize.merges_path = read_non_empty_text(section, "tokenize", "merges_path");
   tokenize.train_parquet_paths = read_train_parquet_paths(section);
@@ -550,7 +551,7 @@ ExperimentConfig parse_experiment_config(const std::string& yaml_text) {
     experiment.tokenize = read_tokenize(require_mapping(document, "tokenize"));
   }
   if (document["probes"]) {
-    experiment.probes = parse_probe_suite_section(YAML::Dump(require_mapping(document, "probes")));
+    experiment.probes = read_probe_suite_section(require_mapping(document, "probes"));
   }
   // Issue #26: the section's own reader lives in distillation_section.cpp.
   if (document["distillation"]) {
@@ -601,7 +602,7 @@ const GpuProfileConfig& require_gpu_profile(const ExperimentConfig& experiment) 
   return require_section(experiment.gpu_profile, "gpu_profile");
 }
 
-const WikiText2TokenizeConfig& require_tokenize(const ExperimentConfig& experiment) {
+const WikiTextTokenizeConfig& require_tokenize(const ExperimentConfig& experiment) {
   return require_section(experiment.tokenize, "tokenize");
 }
 

@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "mixbench/checkpoint.hpp"
+#include "mixbench/host_reduction.hpp"
 #include "mixbench/model_assembly.hpp"
 #include "mixbench/progress_reporter.hpp"
 
@@ -30,17 +31,6 @@ const mx::array& blocks_for_split(const TokenBlocks& blocks, const std::string& 
   throw std::invalid_argument("unknown split '" + split_name + "'");
 }
 
-double host_sum_of_floats(const mx::array& values) {
-  mx::array contiguous_values = mx::contiguous(values);
-  mx::eval(contiguous_values);
-  const float* host_values = contiguous_values.data<float>();
-  double sum_of_values = 0.0;
-  for (std::size_t value_index = 0; value_index < contiguous_values.size(); ++value_index) {
-    sum_of_values += static_cast<double>(host_values[value_index]);
-  }
-  return sum_of_values;
-}
-
 double next_token_negative_log_likelihood(const Gpt2ModelSpec& spec, const NamedParameters& parameters,
                                           const mx::array& token_ids, mx::StreamOrDevice stream) {
   const mx::array logits = gpt2_logits(spec, parameters, token_ids, Gpt2ForwardOptions{}, stream);
@@ -49,7 +39,7 @@ double next_token_negative_log_likelihood(const Gpt2ModelSpec& spec, const Named
   const mx::array next_logits = mx::slice(
       logits, {0, 0, 0}, {batch_size, sequence_length - 1, spec.architecture.vocabulary_size}, stream);
   const mx::array next_tokens = mx::slice(token_ids, {0, 1}, {batch_size, sequence_length}, stream);
-  return host_sum_of_floats(mx::fast::cross_entropy(next_logits, next_tokens, stream));
+  return host_sum(mx::fast::cross_entropy(next_logits, next_tokens, stream), stream);
 }
 
 ImportedGpt2 load_evaluation_model(const ExperimentConfig& experiment, const EvaluationConfig& evaluation,

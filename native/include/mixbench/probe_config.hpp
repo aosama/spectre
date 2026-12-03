@@ -10,8 +10,8 @@ namespace mixbench {
 // can do that its perplexity hides: copy a repeated random string (induction), look up values bound
 // to keys (multi-query associative recall), and where in the context its loss and its distance from
 // a reference model sit. Each probe is its own optional subsection, so a run asks only for the ones
-// it wants. The section parser lives in probe_config.cpp so the shared experiment loader only
-// forwards the text, as it does for `methods`.
+// it wants. The section reader lives in src/config/probe_section.cpp; the experiment loader hands
+// it the `probes` node, as it does the `distillation` node.
 
 // A built-in negative control: a model whose window cannot span `failing_repeat_length` must score
 // below `top1_threshold` there and at or above it at `passing_repeat_length`. If the probe cannot
@@ -53,7 +53,8 @@ struct PositionLossProbeConfig {
   std::string split;
   int block_count = 0;
   int micro_batch = 0;
-  // Exclusive upper edges of the position buckets: [64, 256, 1024] gives 0-63, 64-255, 256-1023.
+  // Exclusive upper edges of the position buckets. On 1024-token blocks there are 1023 predicting
+  // positions (0-1022), so [64, 256, 1024] gives 0-63, 64-255 and 256-1022 (the last edge is clipped).
   std::vector<int> bucket_edges;
   std::vector<ReferenceModelConfig> references;
 };
@@ -64,13 +65,16 @@ struct ProbeSuiteConfig {
   std::string checkpoint_path;
   int seed = 0;
   std::string output_directory;
+  // Optional key, default 1024 (GPT-2 small). Every induction sequence (2 * repeat_length + 1 tokens)
+  // and MQAR sequence (1 + 2 * pairs + 2 * queries) must fit, checked when the config loads.
+  int context_length = 0;
   std::optional<InductionProbeConfig> induction = std::nullopt;
   std::optional<MqarProbeConfig> mqar = std::nullopt;
   std::optional<PositionLossProbeConfig> position_loss = std::nullopt;
 };
 
-// Parses the text of the `probes` mapping. Unknown keys, missing keys and out-of-range values throw
-// std::invalid_argument naming the key. A suite with no probe subsection is rejected: it would do nothing.
-ProbeSuiteConfig parse_probe_suite_section(const std::string& section_yaml);
+// Rules of the `probes` section, enforced at load (experiment_config.hpp): unknown keys, missing keys
+// and out-of-range values throw std::invalid_argument naming the key, and a suite with no probe
+// subsection is rejected because it would do nothing.
 
 }  // namespace mixbench

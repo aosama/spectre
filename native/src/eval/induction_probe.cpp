@@ -5,6 +5,7 @@
 #include <stdexcept>
 #include <string>
 
+#include "mixbench/host_reduction.hpp"
 #include "mixbench/progress_reporter.hpp"
 
 namespace mx = mlx::core;
@@ -15,14 +16,8 @@ namespace {
 
 constexpr int kInductionProbeId = 1;
 
-double host_sum(const mx::array& values, mx::StreamOrDevice stream) {
-  mx::array total = mx::sum(mx::astype(values, mx::float32, stream), stream);
-  mx::eval(total);
-  return static_cast<double>(total.item<float>());
-}
-
 void validate_induction_batch(const mx::array& logits, const mx::array& token_ids, int repeat_length) {
-  const int expected_length = 2 * repeat_length + 1;
+  const int expected_length = induction_sequence_length(repeat_length);
   if (repeat_length < 2 || logits.ndim() != 3 || token_ids.ndim() != 2 || token_ids.shape(1) != expected_length ||
       logits.shape(0) != token_ids.shape(0) || logits.shape(1) != expected_length) {
     throw std::invalid_argument("induction batch must be logits (batch, 2 * repeat_length + 1, vocabulary) and ids " +
@@ -37,6 +32,8 @@ mx::array position_range(const mx::array& per_position, int first_column, int st
 
 }  // namespace
 
+int induction_sequence_length(int repeat_length) { return 2 * repeat_length + 1; }
+
 TokenSequences make_induction_sequences(int sequence_count, int repeat_length, int bos_token_id,
                                         std::uint64_t seed) {
   if (sequence_count < 1 || repeat_length < 2 || bos_token_id < 2) {
@@ -44,7 +41,7 @@ TokenSequences make_induction_sequences(int sequence_count, int repeat_length, i
   }
   TokenSequences sequences;
   sequences.sequence_count = sequence_count;
-  sequences.sequence_length = 2 * repeat_length + 1;
+  sequences.sequence_length = induction_sequence_length(repeat_length);
   sequences.token_ids.reserve(static_cast<std::size_t>(sequence_count) * sequences.sequence_length);
   ProbeRandom random(seed);
   for (int sequence_index = 0; sequence_index < sequence_count; ++sequence_index) {
@@ -87,14 +84,14 @@ InductionResult summarize_induction(const InductionTotals& totals, int repeat_le
   if (totals.first_copy_token_count < 1 || totals.second_copy_token_count < 1) {
     throw std::invalid_argument("no induction tokens were scored");
   }
-  InductionResult result;
-  result.repeat_length = repeat_length;
-  result.sequence_count = sequence_count;
-  result.first_copy_nll = totals.first_copy_nll_sum / static_cast<double>(totals.first_copy_token_count);
-  result.second_copy_nll = totals.second_copy_nll_sum / static_cast<double>(totals.second_copy_token_count);
-  result.second_copy_top1_accuracy =
+  InductionResult length_score;
+  length_score.repeat_length = repeat_length;
+  length_score.sequence_count = sequence_count;
+  length_score.first_copy_nll = totals.first_copy_nll_sum / static_cast<double>(totals.first_copy_token_count);
+  length_score.second_copy_nll = totals.second_copy_nll_sum / static_cast<double>(totals.second_copy_token_count);
+  length_score.second_copy_top1_accuracy =
       static_cast<double>(totals.second_copy_correct_count) / static_cast<double>(totals.second_copy_token_count);
-  return result;
+  return length_score;
 }
 
 std::vector<InductionResult> run_induction_probe(const Gpt2ModelSpec& spec, const NamedParameters& parameters,
@@ -103,7 +100,7 @@ std::vector<InductionResult> run_induction_probe(const Gpt2ModelSpec& spec, cons
   const int batches_per_length = (config.sequence_count + config.micro_batch - 1) / config.micro_batch;
   const int total_batches = batches_per_length * static_cast<int>(config.repeat_lengths.size());
   ProgressReporter reporter("induction", output, true);
-  std::vector<InductionResult> results;
+  std::vector<InductionResult> scores_by_length;
   int batches_finished = 0;
   for (const int repeat_length : config.repeat_lengths) {
     const TokenSequences sequences = make_induction_sequences(
@@ -117,28 +114,30 @@ std::vector<InductionResult> run_induction_probe(const Gpt2ModelSpec& spec, cons
       reporter.update(static_cast<double>(++batches_finished) / total_batches,
                       "repeat length " + std::to_string(repeat_length));
     }
-    results.push_back(summarize_induction(totals, repeat_length, config.sequence_count));
+    scores_by_length.push_back(summarize_induction(totals, repeat_length, config.sequence_count));
   }
-  return results;
+  return scores_by_length;
 }
 
 namespace {
 
-const InductionResult& result_for_length(const std::vector<InductionResult>& results, int repeat_length) {
-  for (const InductionResult& result : results) {
-    if (result.repeat_length == repeat_length) {
-      return result;
+const InductionResult& score_for_length(const std::vector<InductionResult>& scores_by_length, int repeat_length) {
+  for (const InductionResult& length_score : scores_by_length) {
+    if (length_score.repeat_length == repeat_length) {
+      return length_score;
     }
   }
-  throw std::invalid_argument("no induction result for repeat length " + std::to_string(repeat_length));
+  throw std::invalid_argument("no induction score for repeat length " + std::to_string(repeat_length));
 }
 
 }  // namespace
 
-InductionControlVerdict check_induction_control(const std::vector<InductionResult>& results,
+InductionControlVerdict check_induction_control(const std::vector<InductionResult>& scores_by_length,
                                                 const InductionControlConfig& control) {
-  const double passing_accuracy = result_for_length(results, control.passing_repeat_length).second_copy_top1_accuracy;
-  const double failing_accuracy = result_for_length(results, control.failing_repeat_length).second_copy_top1_accuracy;
+  const double passing_accuracy =
+      score_for_length(scores_by_length, control.passing_repeat_length).second_copy_top1_accuracy;
+  const double failing_accuracy =
+      score_for_length(scores_by_length, control.failing_repeat_length).second_copy_top1_accuracy;
   InductionControlVerdict verdict;
   std::ostringstream explanation;
   explanation << "second-copy top-1 " << passing_accuracy << " at L=" << control.passing_repeat_length << " and "

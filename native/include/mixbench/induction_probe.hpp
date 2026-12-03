@@ -23,6 +23,9 @@ namespace mixbench {
 // score: it follows the last token of R, and nothing before it says that the repeat has begun. Every
 // later token of the second copy (repeat_length - 1 of them) is fair game.
 
+// Tokens in one induction sequence: the start token and two copies of R, 2 * repeat_length + 1.
+int induction_sequence_length(int repeat_length);
+
 // Sequences for one repeat length. Tokens are uniform over [0, bos_token_id), so R never contains the
 // start token. Deterministic for (sequence_count, repeat_length, bos_token_id, seed).
 // Throws std::invalid_argument for a count below 1, a repeat length below 2, or a bos_token_id below 2
@@ -70,7 +73,7 @@ struct InductionControlVerdict {
   bool control_held = false;
   std::string explanation;
 };
-InductionControlVerdict check_induction_control(const std::vector<InductionResult>& results,
+InductionControlVerdict check_induction_control(const std::vector<InductionResult>& scores_by_length,
                                                 const InductionControlConfig& control);
 
 }  // namespace mixbench

@@ -5,6 +5,7 @@
 #include <stdexcept>
 #include <string>
 
+#include "mixbench/host_reduction.hpp"
 #include "mixbench/progress_reporter.hpp"
 
 namespace mx = mlx::core;
@@ -44,26 +45,20 @@ std::vector<int> draw_query_order(int pair_count, int query_count, ProbeRandom& 
 
 void append_mqar_sequence(TokenSequences& sequences, int pair_count, int query_count, int bos_token_id,
                           ProbeRandom& random) {
-  const std::vector<std::int32_t> keys = draw_distinct_keys(pair_count, bos_token_id, random);
-  std::vector<std::int32_t> values(static_cast<std::size_t>(pair_count));
-  for (std::int32_t& value : values) {
-    value = random.next_below(bos_token_id);
+  const std::vector<std::int32_t> key_token_ids = draw_distinct_keys(pair_count, bos_token_id, random);
+  std::vector<std::int32_t> bound_value_token_ids(static_cast<std::size_t>(pair_count));
+  for (std::int32_t& bound_value_token_id : bound_value_token_ids) {
+    bound_value_token_id = random.next_below(bos_token_id);
   }
   sequences.token_ids.push_back(bos_token_id);
   for (int pair_index = 0; pair_index < pair_count; ++pair_index) {
-    sequences.token_ids.push_back(keys[static_cast<std::size_t>(pair_index)]);
-    sequences.token_ids.push_back(values[static_cast<std::size_t>(pair_index)]);
+    sequences.token_ids.push_back(key_token_ids[static_cast<std::size_t>(pair_index)]);
+    sequences.token_ids.push_back(bound_value_token_ids[static_cast<std::size_t>(pair_index)]);
   }
   for (const int pair_index : draw_query_order(pair_count, query_count, random)) {
-    sequences.token_ids.push_back(keys[static_cast<std::size_t>(pair_index)]);
-    sequences.token_ids.push_back(values[static_cast<std::size_t>(pair_index)]);
+    sequences.token_ids.push_back(key_token_ids[static_cast<std::size_t>(pair_index)]);
+    sequences.token_ids.push_back(bound_value_token_ids[static_cast<std::size_t>(pair_index)]);
   }
-}
-
-double host_total(const mx::array& values, mx::StreamOrDevice stream) {
-  mx::array total = mx::sum(mx::astype(values, mx::float32, stream), stream);
-  mx::eval(total);
-  return static_cast<double>(total.item<float>());
 }
 
 }  // namespace
@@ -108,11 +103,12 @@ void accumulate_mqar_batch(MqarTotals& totals, const mx::array& logits, const mx
     key_positions.push_back(mqar_query_key_position(pair_count, query_index));
     value_positions.push_back(key_positions.back() + 1);
   }
-  const mx::array predictions = mx::argmax(mx::take(logits, mx::array(key_positions.begin(), {query_count}, mx::int32), 1, stream),
-                                           -1, false, stream);
-  const mx::array values = mx::take(token_ids, mx::array(value_positions.begin(), {query_count}, mx::int32), 1, stream);
+  const mx::array predicted_value_ids = mx::argmax(
+      mx::take(logits, mx::array(key_positions.begin(), {query_count}, mx::int32), 1, stream), -1, false, stream);
+  const mx::array expected_value_ids =
+      mx::take(token_ids, mx::array(value_positions.begin(), {query_count}, mx::int32), 1, stream);
   totals.correct_count += static_cast<std::int64_t>(
-      host_total(mx::equal(mx::astype(predictions, mx::int32, stream), values, stream), stream));
+      host_sum(mx::equal(mx::astype(predicted_value_ids, mx::int32, stream), expected_value_ids, stream), stream));
   totals.query_count += static_cast<std::int64_t>(token_ids.shape(0)) * query_count;
 }
 
@@ -122,7 +118,7 @@ std::vector<MqarResult> run_mqar_probe(const Gpt2ModelSpec& spec, const NamedPar
   const int batches_per_pair_count = (config.sequence_count + config.micro_batch - 1) / config.micro_batch;
   const int total_batches = batches_per_pair_count * static_cast<int>(config.pair_counts.size());
   ProgressReporter reporter("mqar", output, true);
-  std::vector<MqarResult> results;
+  std::vector<MqarResult> accuracy_by_pair_count;
   int batches_finished = 0;
   for (const int pair_count : config.pair_counts) {
     const TokenSequences sequences = make_mqar_sequences(config.sequence_count, pair_count, config.max_queries,
@@ -136,16 +132,17 @@ std::vector<MqarResult> run_mqar_probe(const Gpt2ModelSpec& spec, const NamedPar
       reporter.update(static_cast<double>(++batches_finished) / total_batches,
                       "pairs " + std::to_string(pair_count));
     }
-    results.push_back({pair_count, mqar_query_count(pair_count, config.max_queries), config.sequence_count,
-                       static_cast<double>(totals.correct_count) / static_cast<double>(totals.query_count)});
+    accuracy_by_pair_count.push_back({pair_count, mqar_query_count(pair_count, config.max_queries),
+                                      config.sequence_count,
+                                      static_cast<double>(totals.correct_count) / static_cast<double>(totals.query_count)});
   }
-  return results;
+  return accuracy_by_pair_count;
 }
 
-bool mqar_is_informative(const std::vector<MqarResult>& results, const MqarProbeConfig& config) {
-  for (const MqarResult& result : results) {
-    if (result.pair_count == config.informative_pair_count) {
-      return result.accuracy >= config.informative_accuracy_floor;
+bool mqar_is_informative(const std::vector<MqarResult>& accuracy_by_pair_count, const MqarProbeConfig& config) {
+  for (const MqarResult& mqar_row : accuracy_by_pair_count) {
+    if (mqar_row.pair_count == config.informative_pair_count) {
+      return mqar_row.accuracy >= config.informative_accuracy_floor;
     }
   }
   return false;

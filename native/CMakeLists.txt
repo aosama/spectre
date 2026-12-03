@@ -143,7 +143,9 @@ add_library(mixbench_core STATIC
   src/eval/probe_suite.cpp
   src/reporting/probe_report.cpp
   src/reporting/report_file.cpp
-  src/config/probe_config.cpp
+  src/reporting/elapsed_time.cpp
+  src/compute/host_reduction.cpp
+  src/config/probe_section.cpp
   src/cli/command_line.cpp
   ${MIXBENCH_METHOD_SOURCES}
   ${MIXBENCH_BENCH_SOURCES})
@@ -161,7 +163,7 @@ add_library(mixbench_corpus STATIC
   src/data/gpt2_tokenizer.cpp
   src/data/sha256_digest.cpp
   src/data/token_block_writer.cpp
-  src/data/wikitext2_tokenization.cpp)
+  src/data/wikitext_tokenization.cpp)
 target_link_libraries(mixbench_corpus
   PUBLIC mixbench_core
   PRIVATE Arrow::arrow_shared Parquet::parquet_shared utf8proc::utf8proc mixbench_warnings)
@@ -215,7 +217,7 @@ mixbench_add_test_suite(mixbench_unit_tests unit
   tests/unit/test_gpt2_tokenizer.cpp
   tests/unit/test_sha256_digest.cpp
   tests/unit/test_token_block_writer.cpp
-  tests/unit/test_wikitext2_tokenization.cpp
+  tests/unit/test_wikitext_tokenization.cpp
   tests/unit/test_probe_config.cpp
   tests/unit/test_probe_sequences.cpp
   tests/unit/test_induction_probe.cpp
@@ -223,6 +225,8 @@ mixbench_add_test_suite(mixbench_unit_tests unit
   tests/unit/test_position_loss_probe.cpp
   tests/unit/test_probe_report.cpp
   tests/unit/test_report_file.cpp
+  tests/unit/test_host_reduction.cpp
+  tests/unit/test_elapsed_time.cpp
   tests/unit/test_probe_suite.cpp
   ${MIXBENCH_UNIT_TEST_SOURCES})
 # The reader tests write small Parquet files of their own, so the suite needs

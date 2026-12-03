@@ -15,6 +15,7 @@
 #include "mixbench/distillation_stage_plan.hpp"
 #include "mixbench/distillation_step.hpp"
 #include "mixbench/distillation_validation.hpp"
+#include "mixbench/elapsed_time.hpp"
 #include "mixbench/progress_reporter.hpp"
 #include "mixbench/token_blocks.hpp"
 #include "mixbench/training_batches.hpp"
@@ -27,10 +28,6 @@ namespace mixbench {
 namespace {
 
 using SteadyClock = std::chrono::steady_clock;
-
-double seconds_since(SteadyClock::time_point started) {
-  return std::chrono::duration<double>(SteadyClock::now() - started).count();
-}
 
 // Everything the loop mutates between steps, so the helpers take one argument.
 struct DistillationRun {

@@ -1,4 +1,4 @@
-#include "mixbench/wikitext2_tokenization.hpp"
+#include "mixbench/wikitext_tokenization.hpp"
 
 #include <array>
 #include <stdexcept>
@@ -55,7 +55,7 @@ class CorpusProgressObserver : public EncodeProgressObserver {
   std::size_t bytes_before_split_ = 0;
 };
 
-std::array<SplitSource, 3> split_sources(const WikiText2TokenizeConfig& tokenize_config) {
+std::array<SplitSource, 3> split_sources(const WikiTextTokenizeConfig& tokenize_config) {
   return {SplitSource{"train", tokenize_config.train_parquet_paths},
           SplitSource{"validation", {tokenize_config.validation_parquet_path}},
           SplitSource{"test", {tokenize_config.test_parquet_path}}};
@@ -74,7 +74,7 @@ std::vector<std::string> read_split_rows(const SplitSource& source, ProgressRepo
   return rows;
 }
 
-std::vector<SplitText> read_split_texts(const WikiText2TokenizeConfig& tokenize_config, ProgressReporter& reporter) {
+std::vector<SplitText> read_split_texts(const WikiTextTokenizeConfig& tokenize_config, ProgressReporter& reporter) {
   std::vector<SplitText> split_texts;
   for (const SplitSource& source : split_sources(tokenize_config)) {
     const std::vector<std::string> rows = read_split_rows(source, reporter);
@@ -85,9 +85,9 @@ std::vector<SplitText> read_split_texts(const WikiText2TokenizeConfig& tokenize_
 
 }  // namespace
 
-std::vector<TokenizedSplit> tokenize_wikitext2_splits(const WikiText2TokenizeConfig& tokenize_config,
+std::vector<TokenizedSplit> tokenize_wikitext_splits(const WikiTextTokenizeConfig& tokenize_config,
                                                       std::ostream& progress_output) {
-  ProgressReporter reporter("tokenize-wikitext2", progress_output);
+  ProgressReporter reporter("tokenize-wikitext", progress_output);
   reporter.update(0.0, "loading GPT-2 vocabulary and merges");
   Gpt2Tokenizer tokenizer = Gpt2Tokenizer::from_files(tokenize_config.vocabulary_path, tokenize_config.merges_path);
   const std::vector<SplitText> split_texts = read_split_texts(tokenize_config, reporter);
@@ -125,10 +125,10 @@ void require_pinned_digests(const std::vector<TokenizedSplit>& splits,
   }
 }
 
-void run_wikitext2_tokenization(const ExperimentConfig& experiment, std::ostream& output) {
-  const WikiText2TokenizeConfig& tokenize_config = require_tokenize(experiment);
+void run_wikitext_tokenization(const ExperimentConfig& experiment, std::ostream& output) {
+  const WikiTextTokenizeConfig& tokenize_config = require_tokenize(experiment);
   const TokenDataConfig& token_data = require_token_data(experiment);
-  const std::vector<TokenizedSplit> tokenized_splits = tokenize_wikitext2_splits(tokenize_config, output);
+  const std::vector<TokenizedSplit> tokenized_splits = tokenize_wikitext_splits(tokenize_config, output);
   require_pinned_digests(tokenized_splits, tokenize_config.expected_sha256_by_split);
   std::vector<TokenBlockSplit> block_splits;
   for (const TokenizedSplit& split : tokenized_splits) {

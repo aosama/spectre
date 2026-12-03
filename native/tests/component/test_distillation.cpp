@@ -152,6 +152,20 @@ void expect_resume_rejected(const std::filesystem::path& run_directory, const Ti
   }
 }
 
+// Every "tok/s <number>" field of the step log lines, in order.
+std::vector<double> logged_tokens_per_second(const std::string& log_text) {
+  const std::string field_label = " tok/s ";
+  std::vector<double> rates;
+  for (std::size_t label_at = log_text.find(field_label); label_at != std::string::npos;
+       label_at = log_text.find(field_label, label_at + field_label.size())) {
+    std::istringstream rate_text(log_text.substr(label_at + field_label.size(), 32));
+    double tokens_per_second = std::nan("");
+    rate_text >> tokens_per_second;
+    rates.push_back(tokens_per_second);
+  }
+  return rates;
+}
+
 }  // namespace
 
 // The #26 wiring check: a student that is an exact softmax transplant of its own
@@ -390,7 +404,13 @@ TEST(Distillation, should_log_tokens_per_second_and_validate_every_n_steps_and_a
   distill_tiny(run_directory.path(), recipe, output);
   const std::string log_text = output.str();
   EXPECT_NE(log_text.find("tokens per step"), std::string::npos);
-  EXPECT_NE(log_text.find("tok/s"), std::string::npos);
+  // The label alone would pass with "tok/s 0" or "tok/s nan"; every logged rate must be a real throughput.
+  const std::vector<double> rates = logged_tokens_per_second(log_text);
+  ASSERT_FALSE(rates.empty()) << log_text;
+  for (const double tokens_per_second : rates) {
+    EXPECT_TRUE(std::isfinite(tokens_per_second)) << log_text;
+    EXPECT_GT(tokens_per_second, 0.0) << log_text;
+  }
   EXPECT_NE(log_text.find("stage C step 2 val"), std::string::npos);
   EXPECT_NE(log_text.find("stage C step 4 val"), std::string::npos);
   EXPECT_NE(log_text.find("stage C step 5 val"), std::string::npos) << "the stage end always validates";

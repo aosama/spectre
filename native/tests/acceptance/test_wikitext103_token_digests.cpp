@@ -7,7 +7,7 @@
 #include <vector>
 
 #include "mixbench/experiment_config.hpp"
-#include "mixbench/wikitext2_tokenization.hpp"
+#include "mixbench/wikitext_tokenization.hpp"
 
 namespace {
 
@@ -31,10 +31,10 @@ std::string from_repository_root(const std::string& relative_path) {
   return (std::filesystem::path(MIXBENCH_REPOSITORY_ROOT) / relative_path).string();
 }
 
-mixbench::WikiText2TokenizeConfig committed_tokenize_config() {
+mixbench::WikiTextTokenizeConfig committed_tokenize_config() {
   const mixbench::ExperimentConfig experiment = mixbench::load_experiment_config(
       std::filesystem::path(MIXBENCH_CONFIG_DIR) / "tokenize-wikitext103.yaml");
-  mixbench::WikiText2TokenizeConfig tokenize_config = mixbench::require_tokenize(experiment);
+  mixbench::WikiTextTokenizeConfig tokenize_config = mixbench::require_tokenize(experiment);
   tokenize_config.vocabulary_path = from_repository_root(tokenize_config.vocabulary_path);
   tokenize_config.merges_path = from_repository_root(tokenize_config.merges_path);
   for (std::string& train_shard_path : tokenize_config.train_parquet_paths) {
@@ -45,7 +45,7 @@ mixbench::WikiText2TokenizeConfig committed_tokenize_config() {
   return tokenize_config;
 }
 
-std::vector<std::string> missing_inputs(const mixbench::WikiText2TokenizeConfig& tokenize_config) {
+std::vector<std::string> missing_inputs(const mixbench::WikiTextTokenizeConfig& tokenize_config) {
   std::vector<std::string> input_paths = tokenize_config.train_parquet_paths;
   input_paths.insert(input_paths.end(), {tokenize_config.vocabulary_path, tokenize_config.merges_path,
                                          tokenize_config.validation_parquet_path, tokenize_config.test_parquet_path});
@@ -64,13 +64,13 @@ std::vector<std::string> missing_inputs(const mixbench::WikiText2TokenizeConfig&
 // without the data/wikitext-103-raw-v1 symlinks (native/README.md) skips this
 // test and names what is missing instead of failing. About 40 s and 4 GB on the CPU.
 TEST(WikiText103TokenDigests, should_match_the_wikitext2_validation_and_test_digests_and_the_pinned_train) {
-  const mixbench::WikiText2TokenizeConfig tokenize_config = committed_tokenize_config();
+  const mixbench::WikiTextTokenizeConfig tokenize_config = committed_tokenize_config();
   const std::vector<std::string> absent_paths = missing_inputs(tokenize_config);
   if (!absent_paths.empty()) {
     GTEST_SKIP() << "WikiText-103 inputs absent, first missing: " << absent_paths.front();
   }
   const std::vector<mixbench::TokenizedSplit> tokenized_splits =
-      mixbench::tokenize_wikitext2_splits(tokenize_config, std::cout);
+      mixbench::tokenize_wikitext_splits(tokenize_config, std::cout);
   ASSERT_EQ(tokenized_splits.size(), kPinnedSplits.size());
   for (const mixbench::TokenizedSplit& split : tokenized_splits) {
     const PinnedSplit& pinned = kPinnedSplits.at(split.blocks.split_name);

@@ -324,7 +324,7 @@ TEST(ExperimentConfig, should_load_the_committed_tokenize_config_with_its_pins) 
   const std::filesystem::path config_directory(MIXBENCH_CONFIG_DIR);
   const mixbench::ExperimentConfig experiment =
       mixbench::load_experiment_config(config_directory / "tokenize-wikitext2.yaml");
-  const mixbench::WikiText2TokenizeConfig& tokenize = mixbench::require_tokenize(experiment);
+  const mixbench::WikiTextTokenizeConfig& tokenize = mixbench::require_tokenize(experiment);
   EXPECT_EQ(tokenize.vocabulary_path, "weights/gpt2-tokenizer/vocab.json");
   EXPECT_EQ(tokenize.train_parquet_paths, (std::vector<std::string>{"data/wikitext-2-raw-v1/train.parquet"}));
   EXPECT_EQ(tokenize.block_length, 1024);
@@ -337,9 +337,9 @@ TEST(ExperimentConfig, should_load_the_committed_tokenize_config_with_its_pins) 
 // WikiText-103's validation and test Parquet files are WikiText-2's, byte for byte.
 TEST(ExperimentConfig, should_pin_wikitext103_validation_and_test_to_the_wikitext2_digests) {
   const std::filesystem::path config_directory(MIXBENCH_CONFIG_DIR);
-  const mixbench::WikiText2TokenizeConfig wikitext103 =
+  const mixbench::WikiTextTokenizeConfig wikitext103 =
       mixbench::require_tokenize(mixbench::load_experiment_config(config_directory / "tokenize-wikitext103.yaml"));
-  const mixbench::WikiText2TokenizeConfig wikitext2 =
+  const mixbench::WikiTextTokenizeConfig wikitext2 =
       mixbench::require_tokenize(mixbench::load_experiment_config(config_directory / "tokenize-wikitext2.yaml"));
   EXPECT_EQ(wikitext103.train_parquet_paths.size(), 2u);
   EXPECT_EQ(wikitext103.expected_sha256_by_split.at("validation"), wikitext2.expected_sha256_by_split.at("validation"));

@@ -7,7 +7,7 @@
 #include <vector>
 
 #include "mixbench/experiment_config.hpp"
-#include "mixbench/wikitext2_tokenization.hpp"
+#include "mixbench/wikitext_tokenization.hpp"
 
 namespace {
 
@@ -32,10 +32,10 @@ std::string from_repository_root(const std::string& relative_path) {
   return (std::filesystem::path(MIXBENCH_REPOSITORY_ROOT) / relative_path).string();
 }
 
-mixbench::WikiText2TokenizeConfig committed_tokenize_config() {
+mixbench::WikiTextTokenizeConfig committed_tokenize_config() {
   const mixbench::ExperimentConfig experiment = mixbench::load_experiment_config(
       std::filesystem::path(MIXBENCH_CONFIG_DIR) / "tokenize-wikitext2.yaml");
-  mixbench::WikiText2TokenizeConfig tokenize_config = mixbench::require_tokenize(experiment);
+  mixbench::WikiTextTokenizeConfig tokenize_config = mixbench::require_tokenize(experiment);
   tokenize_config.vocabulary_path = from_repository_root(tokenize_config.vocabulary_path);
   tokenize_config.merges_path = from_repository_root(tokenize_config.merges_path);
   for (std::string& train_shard_path : tokenize_config.train_parquet_paths) {
@@ -52,10 +52,10 @@ mixbench::WikiText2TokenizeConfig committed_tokenize_config() {
 // (native/README.md); a missing input fails with its path, because an
 // acceptance run that silently skipped would prove nothing.
 TEST(WikiText2TokenDigests, should_reproduce_the_python_token_blocks_bit_for_bit) {
-  const mixbench::WikiText2TokenizeConfig tokenize_config = committed_tokenize_config();
+  const mixbench::WikiTextTokenizeConfig tokenize_config = committed_tokenize_config();
   EXPECT_EQ(tokenize_config.block_length, 1024);
   const std::vector<mixbench::TokenizedSplit> tokenized_splits =
-      mixbench::tokenize_wikitext2_splits(tokenize_config, std::cout);
+      mixbench::tokenize_wikitext_splits(tokenize_config, std::cout);
   ASSERT_EQ(tokenized_splits.size(), kPinnedSplits.size());
   for (const mixbench::TokenizedSplit& split : tokenized_splits) {
     const PinnedSplit& pinned = kPinnedSplits.at(split.blocks.split_name);
