@@ -1,0 +1,102 @@
+# E2 (#28): Gated DeltaNet in every block, converted from pretrained GPT-2 small with the RADLADS
+# protocol (copy Q/K/V/O, then staged distillation, #26) on WikiText-103.
+# 8 x 4 x 1024 = 32768 tokens per step.
+#
+#   A  20M tokens (611 steps): teacher-forced per-layer matching AFTER the output projection (what
+#      RADLADS matches). The new tensors (W_a, dt_bias, A_log, W_b, b_beta, readout scale, W_g) at
+#      cosine 1e-3 -> 1e-5; GPT-2's Q/K/V/O at 1e-4 -> 1e-5. Weight decay 0 (the loader enforces it).
+#   B  40M tokens (1221 steps): KL(teacher || student), whole mixer 1e-4 -> 1e-5, backbone flat 1e-5,
+#      dropout off. As in distill-hedgehog-w64.yaml.
+#   C  20M tokens (611 steps): cross-entropy with the same groups and the E0.1 control's dropout.
+#
+# The new tensors are exempt from decay in B and C (their own group, weight_decay 0): W_a, W_b and
+# W_g start at 0 and have no pretrained scale to regularize toward; the rank-1 gate vectors are never
+# decayed anyway. The matched divisor is distill-softmax-control-wikitext103.yaml (same 2443 steps).
+# Needs data/wikitext103-gpt2-tokens.safetensors (tokenize-wikitext103.yaml). Run the stage A early
+# experiment (distill-gated-delta-stage-a-early.yaml) first: it measures tok/s and says whether the
+# pure mixer is worth B and C, or whether the window hybrid should go first.
+#
+# Run:  native/build/dev-local/mixbench_distill --config native/configs/distill-gated-delta.yaml
+compute:
+  device: gpu
+  matmul_precision: float32
+gpt2:
+  head_count: 12
+  weights_path: weights/gpt2-small.safetensors
+data:
+  tokens_path: data/wikitext103-gpt2-tokens.safetensors
+methods:
+  gated_delta:
+    chunk_size: 64
+    shortest_half_life_tokens: 16
+    longest_half_life_tokens: 1024
+    initial_write_strength: 0.5
+    initial_readout_scale: 1.0
+distillation:
+  student:
+    mixer: gated_delta
+  micro_batch: 8
+  accumulation_steps: 4
+  seed: 42
+  resume: false
+  checkpoint_directory: checkpoints
+  run_name: e2-gated-delta
+  save_every_steps: 25
+  wall_clock_budget_seconds: 21600
+  validation_block_count: 0
+  stages:
+    - name: A
+      enabled: true
+      objective: layer_output_matching
+      comparison_point: after_output_projection
+      budget_tokens: 20000000
+      warmup_steps: 50
+      weight_decay: 0.0
+      gradient_clip_norm: 1.0
+      log_every_steps: 10
+      validate_every_steps: 100
+      learning_rate_groups:
+        - name: gates
+          select: ["blocks.*.mixer.decay_*", "blocks.*.mixer.write_gate_*", "blocks.*.mixer.readout_scale",
+                   "blocks.*.mixer.output_gate_weight"]
+          peak: 1.0e-3
+          floor: 1.0e-5
+        - {name: projections, select: [mixer], peak: 1.0e-4, floor: 1.0e-5}
+    - name: B
+      enabled: true
+      objective: logit_kl
+      budget_tokens: 40000000
+      warmup_steps: 50
+      weight_decay: 0.05
+      gradient_clip_norm: 1.0
+      log_every_steps: 10
+      validate_every_steps: 200
+      learning_rate_groups:
+        - name: gates
+          select: ["blocks.*.mixer.decay_*", "blocks.*.mixer.write_gate_*", "blocks.*.mixer.readout_scale",
+                   "blocks.*.mixer.output_gate_weight"]
+          peak: 1.0e-4
+          floor: 1.0e-5
+          weight_decay: 0.0
+        - {name: mixer, select: [mixer], peak: 1.0e-4, floor: 1.0e-5}
+        - {name: backbone, select: [backbone], peak: 1.0e-5, floor: 1.0e-5}   # flat, Issue #26
+    - name: C
+      enabled: true
+      objective: cross_entropy
+      budget_tokens: 20000000
+      warmup_steps: 50
+      weight_decay: 0.05
+      gradient_clip_norm: 1.0
+      log_every_steps: 10
+      validate_every_steps: 200
+      embedding_dropout: 0.1
+      residual_dropout: 0.1
+      learning_rate_groups:
+        - name: gates
+          select: ["blocks.*.mixer.decay_*", "blocks.*.mixer.write_gate_*", "blocks.*.mixer.readout_scale",
+                   "blocks.*.mixer.output_gate_weight"]
+          peak: 1.0e-4
+          floor: 1.0e-5
+          weight_decay: 0.0
+        - {name: mixer, select: [mixer], peak: 1.0e-4, floor: 1.0e-5}
+        - {name: backbone, select: [backbone], peak: 1.0e-5, floor: 1.0e-5}

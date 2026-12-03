@@ -1,0 +1,26 @@
+# E2 (#28): causality probe (Tests A-E) on the Gated DeltaNet mixer. Every new method has to pass it
+# before its perplexity counts. Empty checkpoint_path probes the freshly transplanted model, which is
+# enough for causality (the property is structural); point it at
+# checkpoints/e2-gated-delta.stage-C.safetensors to probe the trained one.
+# split_position 64 is the first chunk boundary, where a state-carry bug would show first.
+compute:
+  device: cpu
+gpt2:
+  head_count: 12
+  weights_path: weights/gpt2-small.safetensors
+data:
+  tokens_path: data/wikitext2-gpt2-tokens.safetensors
+methods:
+  gated_delta:
+    chunk_size: 64
+    shortest_half_life_tokens: 16
+    longest_half_life_tokens: 1024
+    initial_write_strength: 0.5
+    initial_readout_scale: 1.0
+leakage:
+  mixer: gated_delta
+  split: test
+  block_count: 24
+  split_position: 64
+  prefix_lengths: [100, 300, 777]
+  checkpoint_path: ""
