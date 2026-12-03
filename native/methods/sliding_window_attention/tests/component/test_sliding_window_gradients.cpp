@@ -77,6 +77,9 @@ std::vector<mx::array> to_device(const TensorSet& probe_tensors, const mx::Devic
 struct MixerLoss {
   const TensorSet& probe_tensors;
   mx::array cotangent;
+  // The device under test, passed to mix() explicitly so the gate does not depend on the
+  // fixture having set MLX's default device.
+  mx::Device mixing_device;
 
   std::vector<mx::array> operator()(const std::vector<mx::array>& arguments) const {
     mixbench::NamedParameters parameters;
@@ -85,7 +88,7 @@ struct MixerLoss {
     }
     const sliding_window::SlidingWindowAttentionMixer mixer({kWindowSize});
     const mixbench::Gpt2Architecture architecture{0, kTokenCount, kDModel, 1, kHeadCount, 4 * kDModel};
-    const mx::array mixed = mixer.mix(parameters, 0, architecture, arguments.back(), {}, mx::default_device());
+    const mx::array mixed = mixer.mix(parameters, 0, architecture, arguments.back(), {}, mixing_device);
     return {mx::sum(mx::multiply(mixed, cotangent))};
   }
 
@@ -100,7 +103,8 @@ struct MixerLoss {
 
 MixerLoss make_mixer_loss(const TensorSet& probe_tensors, const mx::Device& device) {
   return MixerLoss{probe_tensors,
-                   support::to_device_array(probe_tensors.cotangent_values, {1, kTokenCount, kDModel}, device)};
+                   support::to_device_array(probe_tensors.cotangent_values, {1, kTokenCount, kDModel}, device),
+                   device};
 }
 
 std::vector<mx::array> autodiff_gradients(const TensorSet& probe_tensors, const mx::Device& device) {

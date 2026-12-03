@@ -201,7 +201,7 @@ methods:
 
 `caracal` (arXiv:2605.00292, Issue #4) is the Multi-Head Fourier mixer: depthwise causal pre-convolution (3 taps), LayerNorm, a value stream, a gate stream that becomes a full-length per-channel kernel, an FFT causal convolution at length `next_power_of_two(2L - 1)`, and an output Linear. Its settings are `methods.caracal.d_model`, `head_count` and optionally `gate_init_stddev` (default 0.02). The transplant copies GPT-2's V slice and output projection and discards Q and K; everything else starts fresh, so it is not function-preserving. The tests check it against a plain-C++ O(L^2) double oracle at L = 1, 2, 7, 8, 1023, 1024, check that an FFT of length L or 2L - 2 does mismatch it, and gate all ten parameter tensors with finite differences.
 
-`layered` builds a hybrid by block: `methods.layered.layer_mixers` lists exactly 12 registered mixer names, one per GPT-2 block, and each named method reads its own `methods.<name>` section:
+`layered` builds a hybrid by block: `methods.layered.layer_mixers` lists one registered mixer name per GPT-2 block (12 for GPT-2 small; the list is checked against the model's block count at transplant and mix time), and each named method reads its own `methods.<name>` section:
 
 ```yaml
 methods:
