@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include "mixbench/caracal/channel_paired_fft.hpp"
 #include "mixbench/caracal/convolution_operands.hpp"
 
 namespace mx = mlx::core;
@@ -13,7 +14,8 @@ namespace {
 // Signals stay (B, L, D) throughout. A channel-major (B, D, L) variant, which
 // gives the FFTs unit-stride rows, measured 2.3x slower on CPU at L = 1024
 // (133 ms against 58 ms): the transposes and the lead-axis gather cost more
-// than the strided transforms save.
+// than the strided transforms save. Only the band FFTs see channel-last
+// (B, n, D, s) blocks, which correctness on GPU requires (segment_products).
 
 // The smallest block width that gets FFTs; it must be a power of two. Below it,
 // per-transform overhead outweighs the work: with FFTs from s = 1 the whole
@@ -49,6 +51,23 @@ mx::array placed_in_frame(const mx::array& outputs, int offset, int sequence_len
   return mx::slice(shifted, {0, 0, 0}, {batch_size, sequence_length, channel_count}, stream);
 }
 
+// The linear convolutions (B, n, 2s, D) of each length-s block of `blocks`
+// (B, n, s, D) with fixed_segment (B, s, D). 2s holds the 2s - 1 taps of a
+// block product without wrap-around and is a power of two. The FFTs run on
+// channel-last views (..., D, s): with mx::fft::rfft along axis 2, MLX's GPU
+// kernel packed block i with block i + 1 into one transform and leaked later
+// inputs into earlier outputs (channel_paired_fft.hpp).
+mx::array segment_products(const mx::array& fixed_segment, const mx::array& blocks, mx::StreamOrDevice stream) {
+  const int fft_length = 2 * fixed_segment.shape(1);
+  const mx::array block_spectra =
+      channel_paired_rfft(mx::swapaxes(blocks, 2, 3, stream), fft_length, stream);  // (B, n, D, s + 1)
+  const mx::array segment_spectrum = mx::expand_dims(
+      channel_paired_rfft(mx::swapaxes(fixed_segment, 1, 2, stream), fft_length, stream), 1, stream);
+  const mx::array products =
+      channel_paired_irfft(mx::multiply(block_spectra, segment_spectrum, stream), fft_length, stream);
+  return mx::swapaxes(products, 2, 3, stream);
+}
+
 // fixed_segment (B, s, D) convolved with the consecutive length-s blocks of
 // long_signal that start at blocks_start; block i's convolution lands at
 // output_base + i * s. Callers choose output_base equal to the highest input
@@ -60,16 +79,11 @@ mx::array segment_times_blocks(const mx::array& fixed_segment, const mx::array& 
   const int channel_count = long_signal.shape(2);
   const int block_width = fixed_segment.shape(1);
   const int block_count = (sequence_length - output_base + block_width - 1) / block_width;
-  // 2s holds the 2s - 1 taps of a block product without wrap-around and is a power of two.
   const int fft_length = 2 * block_width;
   const mx::array blocks =
       mx::reshape(time_window(long_signal, blocks_start, blocks_start + block_count * block_width, stream),
                   {batch_size, block_count, block_width, channel_count});
-  const mx::array block_spectra = mx::fft::rfft(blocks, fft_length, 2, mx::fft::FFTNorm::Backward, stream);
-  const mx::array segment_spectrum = mx::expand_dims(
-      mx::fft::rfft(fixed_segment, fft_length, 1, mx::fft::FFTNorm::Backward, stream), 1, stream);
-  const mx::array block_products = mx::fft::irfft(mx::multiply(block_spectra, segment_spectrum, stream), fft_length,
-                                                  2, mx::fft::FFTNorm::Backward, stream);  // (B, n, 2s, D)
+  const mx::array block_products = segment_products(fixed_segment, blocks, stream);  // (B, n, 2s, D)
   // Overlap-add with hop s: block i's second half lands on block i + 1's first half.
   const mx::Shape run_shape{batch_size, block_count * block_width, channel_count};
   const mx::array first_halves = mx::reshape(
