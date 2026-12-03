@@ -21,6 +21,8 @@ struct HeadInputs {
   std::vector<double> key_feature_map;
   double window_gate_logit = 0.0;
   int window_size = 0;
+  // Attention sinks (#30): positions < sink_token_count join the softmax set and leave the linear set.
+  int sink_token_count = 0;
   // Added to every window logit; Eq. 6 must not depend on it (the maximum c_n moves with it).
   double window_logit_shift = 0.0;
 };
@@ -28,7 +30,8 @@ struct HeadInputs {
 // phi(x) = [softmax(x W), softmax(-x W)] floored at 1e-12, for one row x.
 std::vector<double> feature_map_row(const std::vector<double>& row, const std::vector<double>& feature_map);
 
-// LoLCATs Eq. 6 at one query position: window {max(0, n-w+1)..n}, linear set {0..n-w}.
+// LoLCATs Eq. 6 at one query position: softmax set {max(0, n-w+1)..n} union {j < s, j <= n},
+// linear set {s..n-w}, c_n the maximum over the softmax set.
 std::vector<double> hybrid_output_row(const HeadInputs& inputs, int query_position);
 
 // Eq. 6 at every position, token_count x value_width.

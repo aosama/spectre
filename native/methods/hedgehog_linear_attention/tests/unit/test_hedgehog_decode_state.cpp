@@ -26,8 +26,9 @@ mx::array token_row(const mx::array& sequence, int position, const mx::Device& d
 }
 
 // Decodes every position and stacks the rows as (B, H, N, d).
-mx::array decode_sequence(const HeadsFixture& fixture, int window_size, const mx::Device& device) {
-  hedgehog::HedgehogDecodeState state(hedgehog_testing::head_parameters(fixture, device), window_size, kBatch, kWidth, device);
+mx::array decode_sequence(const HeadsFixture& fixture, int window_size, const mx::Device& device, int sink_token_count = 0) {
+  hedgehog::HedgehogDecodeState state(hedgehog_testing::head_parameters(fixture, device), window_size, sink_token_count,
+                                      kBatch, kWidth, device);
   const mx::array queries = hedgehog_testing::token_tensor(fixture.queries, fixture, device);
   const mx::array keys = hedgehog_testing::token_tensor(fixture.keys, fixture, device);
   const mx::array values = hedgehog_testing::token_tensor(fixture.values, fixture, device);
@@ -59,6 +60,29 @@ TEST_P(HedgehogDecode, should_equal_the_forward_at_every_position_across_the_win
   }
 }
 
+TEST_P(HedgehogDecode, should_equal_the_forward_with_sinks_across_the_window_and_sink_boundaries) {
+  constexpr int kWindow = 5;
+  constexpr int kSinks = 3;
+  // n = w (sink 0 leaves the ring but not the softmax set), w + s - 1, w + s (first linear key),
+  // w + s + 1, and a ragged length.
+  for (const int token_count : {1, kWindow, kWindow + 1, kWindow + kSinks - 1, kWindow + kSinks,
+                                kWindow + kSinks + 1, 23}) {
+    const HeadsFixture fixture = make_heads_fixture(kBatch, kHeads, token_count, kWidth, 140 + token_count);
+    const mx::array decoded = decode_sequence(fixture, kWindow, GetParam(), kSinks);
+    const mx::array forward = hedgehog_testing::run_hedgehog_attention(fixture, kWindow, GetParam(), kSinks);
+    ASSERT_EQ(decoded.shape(), forward.shape());
+    EXPECT_TRUE(support::is_close(support::to_host_floats(decoded),
+                                  support::widen_to_double(support::to_host_floats(forward)), 1e-5, 1e-4))
+        << "N=" << token_count;
+  }
+}
+
+TEST_P(HedgehogDecode, should_match_the_double_oracle_with_more_sinks_than_the_window) {
+  const HeadsFixture fixture = make_heads_fixture(kBatch, kHeads, 15, kWidth, 177);
+  EXPECT_TRUE(support::is_close(support::to_host_floats(decode_sequence(fixture, 2, GetParam(), 4)),
+                                hedgehog_testing::oracle_output(fixture, 2, false, 4), 1e-4, 1e-4));
+}
+
 TEST_P(HedgehogDecode, should_match_the_double_oracle_for_a_window_of_one_token) {
   const HeadsFixture fixture = make_heads_fixture(kBatch, kHeads, 12, kWidth, 77);
   EXPECT_TRUE(support::is_close(support::to_host_floats(decode_sequence(fixture, 1, GetParam())),
@@ -74,10 +98,11 @@ TEST_P(HedgehogDecode, should_equal_exact_softmax_while_the_window_has_not_fille
 TEST_P(HedgehogDecode, should_reject_bad_construction_arguments_and_step_shapes) {
   const HeadsFixture fixture = make_heads_fixture(kBatch, kHeads, 2, kWidth, 79);
   const hedgehog::HedgehogHeadParameters parameters = hedgehog_testing::head_parameters(fixture, GetParam());
-  EXPECT_THROW(hedgehog::HedgehogDecodeState(parameters, 0, kBatch, kWidth, GetParam()), std::invalid_argument);
-  EXPECT_THROW(hedgehog::HedgehogDecodeState(parameters, 4, 0, kWidth, GetParam()), std::invalid_argument);
-  EXPECT_THROW(hedgehog::HedgehogDecodeState(parameters, 4, kBatch, kWidth + 1, GetParam()), std::invalid_argument);
-  hedgehog::HedgehogDecodeState state(parameters, 4, kBatch, kWidth, GetParam());
+  EXPECT_THROW(hedgehog::HedgehogDecodeState(parameters, 0, 0, kBatch, kWidth, GetParam()), std::invalid_argument);
+  EXPECT_THROW(hedgehog::HedgehogDecodeState(parameters, 4, 0, 0, kWidth, GetParam()), std::invalid_argument);
+  EXPECT_THROW(hedgehog::HedgehogDecodeState(parameters, 4, 0, kBatch, kWidth + 1, GetParam()), std::invalid_argument);
+  EXPECT_THROW(hedgehog::HedgehogDecodeState(parameters, 4, -1, kBatch, kWidth, GetParam()), std::invalid_argument);
+  hedgehog::HedgehogDecodeState state(parameters, 4, 2, kBatch, kWidth, GetParam());
   const mx::array good = mx::ones({kBatch, kHeads, kWidth}, mx::float32, GetParam());
   const mx::array wrong = mx::ones({kBatch, kHeads, kWidth + 1}, mx::float32, GetParam());
   EXPECT_THROW(state.step(wrong, good, good), std::invalid_argument);

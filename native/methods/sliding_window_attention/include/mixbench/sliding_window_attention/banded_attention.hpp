@@ -15,18 +15,25 @@ namespace mixbench::sliding_window_attention {
 // therefore built from matmul, where and softmax only: queries are cut into tiles of `window_size`
 // tokens and each tile reads its own keys plus the previous tile's, 2 * window_size wide, under one
 // fixed mask. Cost and memory are O(tokens * window_size) in both passes, on CPU and GPU.
-// A window that covers the whole sequence is plain causal attention and takes the same code as the
-// softmax mixer, so w >= n reproduces softmax bit for bit (w = 1024 on pretrained GPT-2 gives the baseline perplexity).
-// Throws std::invalid_argument for a window below 1.
+//
+// Attention sinks (#30): the first `sink_token_count` keys are scored by every tile beside its band, and
+// a sink column is unmasked only where the band does not already hold that key (query - key >= window),
+// so no key is counted twice and a query before the sinks run out still sees only keys <= itself.
+// Cost is O(tokens * (window_size + sink_token_count)). 0 sinks runs exactly the sink-free code.
+//
+// When the window and the sinks together cover the sequence (w + s >= n, which includes w >= n and
+// s >= n), every query sees its whole past, so this takes the softmax mixer's own code: w >= n reproduces
+// softmax bit for bit (w = 1024 on pretrained GPT-2 gives the baseline perplexity).
+// Throws std::invalid_argument for a window below 1 or a negative sink count.
 mlx::core::array banded_causal_attention(const softmax_attention::AttentionHeads& attention_heads, int window_size,
-                                         float attention_dropout_probability, bool is_training,
+                                         int sink_token_count, float attention_dropout_probability, bool is_training,
                                          mlx::core::StreamOrDevice stream = {});
 
-// The tiled kernel itself, for any window >= 1 including w >= n (one tile, half of it masked). The
-// function above hands it every window narrower than the sequence; tests call it directly so the
-// tile arithmetic is checked at n < w and n = w, where the dispatcher would not reach it.
+// The tiled kernel itself, for any window >= 1 and sink count >= 0, including w + s >= n. The function
+// above hands it every case the band does not cover; tests call it directly so the tile and sink
+// arithmetic is checked at n < w, n = w and s >= n, where the dispatcher would not reach it.
 mlx::core::array banded_tile_attention(const softmax_attention::AttentionHeads& attention_heads, int window_size,
-                                       float attention_dropout_probability, bool is_training,
+                                       int sink_token_count, float attention_dropout_probability, bool is_training,
                                        mlx::core::StreamOrDevice stream = {});
 
 }  // namespace mixbench::sliding_window_attention

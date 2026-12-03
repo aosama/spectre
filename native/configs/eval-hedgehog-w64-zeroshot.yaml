@@ -1,0 +1,21 @@
+# #30: the CPU twin of eval-hedgehog-w64.yaml with checkpoint_path empty: zero-shot WikiText-2 test
+# perplexity of GPT-2 small with every attention block swapped for Hedgehog + a 64-token window and no
+# sinks (pretrained Q/K/V/O, untrained Kaiming feature maps, gamma = 0.1). The no-sink row of the sink
+# comparison; eval-hedgehog-w64-sink4-zeroshot.yaml is the same model with 4 sinks.
+compute:
+  device: cpu
+gpt2:
+  head_count: 12
+  weights_path: weights/gpt2-small.safetensors
+data:
+  tokens_path: data/wikitext2-gpt2-tokens.safetensors
+methods:
+  hedgehog:
+    window_size: 64
+    feature_map_init: kaiming
+    window_gate_initial_value: 0.1
+eval:
+  mixer: hedgehog
+  split: test
+  micro_batch: 8
+  checkpoint_path: ""

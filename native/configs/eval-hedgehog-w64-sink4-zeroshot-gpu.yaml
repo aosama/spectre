@@ -1,0 +1,22 @@
+# #30: the GPU twin of eval-hedgehog-w64-sink4-zeroshot.yaml (Hedgehog + 64-token window + 4 attention
+# sinks, zero-shot). Its no-sink GPU twin is eval-hedgehog-w64.yaml with checkpoint_path empty.
+# Full float32 matmul, because TF32 would move the fourth decimal.
+compute:
+  device: gpu
+  matmul_precision: float32
+gpt2:
+  head_count: 12
+  weights_path: weights/gpt2-small.safetensors
+data:
+  tokens_path: data/wikitext2-gpt2-tokens.safetensors
+methods:
+  hedgehog:
+    window_size: 64
+    sink_tokens: 4
+    feature_map_init: kaiming
+    window_gate_initial_value: 0.1
+eval:
+  mixer: hedgehog
+  split: test
+  micro_batch: 8
+  checkpoint_path: ""

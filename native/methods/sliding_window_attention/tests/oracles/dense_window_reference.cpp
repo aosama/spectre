@@ -23,14 +23,13 @@ double dot_product(const std::vector<double>& left, std::size_t left_offset, con
   return sum_of_products;
 }
 
-// Attention weights of one query over the keys it may read, 0 <= query - key < window.
+// Attention weights of one query over the keys it may read, in the order of key_positions.
 std::vector<double> window_weights(const HeadShape& shape, const std::vector<double>& queries,
                                    const std::vector<double>& keys, int batch_index, int head_index, int query_index,
-                                   int window_size) {
-  const int first_key = std::max(0, query_index - window_size + 1);
+                                   const std::vector<int>& key_positions) {
   const double scale = 1.0 / std::sqrt(static_cast<double>(shape.head_width));
   std::vector<double> scores;
-  for (int key_index = first_key; key_index <= query_index; ++key_index) {
+  for (const int key_index : key_positions) {
     scores.push_back(scale * dot_product(queries, head_offset(shape, batch_index, head_index, query_index), keys,
                                          head_offset(shape, batch_index, head_index, key_index), shape.head_width));
   }
@@ -105,19 +104,30 @@ std::vector<double> merge_heads(const MixerShape& shape, const std::vector<doubl
 
 }  // namespace
 
+std::vector<int> visible_key_positions(int query_index, int window_size, int sink_token_count) {
+  std::vector<int> key_positions;
+  for (int key_index = 0; key_index <= query_index; ++key_index) {
+    const bool is_sink = key_index < sink_token_count;
+    const bool is_inside_band = query_index - key_index < window_size;
+    if (is_sink || is_inside_band) {
+      key_positions.push_back(key_index);
+    }
+  }
+  return key_positions;
+}
+
 std::vector<double> windowed_attention(const HeadShape& shape, const std::vector<double>& queries,
                                        const std::vector<double>& keys, const std::vector<double>& values,
-                                       int window_size) {
+                                       int window_size, int sink_token_count) {
   std::vector<double> mixed(queries.size(), 0.0);
   for (int batch_index = 0; batch_index < shape.batch_size; ++batch_index) {
     for (int head_index = 0; head_index < shape.head_count; ++head_index) {
       for (int query_index = 0; query_index < shape.token_count; ++query_index) {
+        const std::vector<int> key_positions = visible_key_positions(query_index, window_size, sink_token_count);
         const std::vector<double> weights =
-            window_weights(shape, queries, keys, batch_index, head_index, query_index, window_size);
-        const int first_key = std::max(0, query_index - window_size + 1);
+            window_weights(shape, queries, keys, batch_index, head_index, query_index, key_positions);
         for (std::size_t weight_index = 0; weight_index < weights.size(); ++weight_index) {
-          const std::size_t value_offset = head_offset(shape, batch_index, head_index,
-                                                       first_key + static_cast<int>(weight_index));
+          const std::size_t value_offset = head_offset(shape, batch_index, head_index, key_positions[weight_index]);
           const std::size_t mixed_offset = head_offset(shape, batch_index, head_index, query_index);
           for (int component = 0; component < shape.head_width; ++component) {
             mixed[mixed_offset + static_cast<std::size_t>(component)] +=
@@ -131,14 +141,14 @@ std::vector<double> windowed_attention(const HeadShape& shape, const std::vector
 }
 
 std::vector<double> windowed_mixer(const MixerShape& shape, const MixerWeights& weights,
-                                   const std::vector<double>& hidden, int window_size) {
+                                   const std::vector<double>& hidden, int window_size, int sink_token_count) {
   const int row_count = shape.batch_size * shape.token_count;
   const std::vector<double> projection = affine_rows(hidden, row_count, shape.d_model, weights.query_key_value_weight,
                                                      3 * shape.d_model, weights.query_key_value_bias);
   const HeadShape heads{shape.batch_size, shape.head_count, shape.token_count, shape.d_model / shape.head_count};
   const std::vector<double> mixed_heads =
       windowed_attention(heads, heads_of_third(shape, projection, 0), heads_of_third(shape, projection, 1),
-                         heads_of_third(shape, projection, 2), window_size);
+                         heads_of_third(shape, projection, 2), window_size, sink_token_count);
   return affine_rows(merge_heads(shape, mixed_heads), row_count, shape.d_model, weights.output_weight, shape.d_model,
                      weights.output_bias);
 }

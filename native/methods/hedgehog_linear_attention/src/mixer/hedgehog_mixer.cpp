@@ -78,7 +78,7 @@ mx::array HedgehogMixer::mix(const NamedParameters& parameters, int layer_index,
       architecture.head_count, stream);
   const mx::array mixed_heads =
       hedgehog_attention(attention_heads.queries, attention_heads.keys, attention_heads.values, head_parameters,
-                         settings_.window_size, stream);
+                         settings_.window_size, settings_.sink_token_count, stream);
   const mx::array attended = affine(softmax_attention::merge_attention_heads(mixed_heads, stream),
                                     projections.output_weight, projections.output_bias, stream);
   return apply_dropout(attended, options.residual_dropout_probability, options.is_training, stream);

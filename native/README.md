@@ -156,13 +156,24 @@ The corpus is pinned by the SHA-256 of each split's little-endian int32 bytes, t
 
 Everything in this section belongs to Issue #25 and sits in its own files, so it can be read without the rest.
 
-**Sliding-window softmax attention** (`mixer: sliding_window`, `methods/sliding_window_attention/`). Query `i` reads the `window_size` keys `j` with `0 <= i - j < window_size`, with GPT-2's own pretrained projections, so a window of 1024 on 1024-token blocks is plain softmax and reproduces the baseline test perplexity exactly (30.3257 on the CPU in float32, for both; `eval-window-1024-zeroshot-gpu.yaml` and `eval-gpt2-baseline-gpu.yaml` are the GPU pair). MLX 0.32.5's fused window has no backward pass (under gradients it falls back to a dense n x n matmul and warns "window support for backward attention is NYI"), so the kernel is block-banded tiles instead: queries are cut into tiles of `window_size` tokens, each tile reads its own keys plus the previous tile's under one fixed `(w, 2w)` mask, and the whole thing is matmul, `where` and softmax. Cost and memory are O(n * w) in both passes, on CPU and GPU. The setting has no default:
+**Sliding-window softmax attention** (`mixer: sliding_window`, `methods/sliding_window_attention/`). Query `i` reads the `window_size` keys `j` with `0 <= i - j < window_size`, with GPT-2's own pretrained projections, so a window of 1024 on 1024-token blocks is plain softmax and reproduces the baseline test perplexity exactly (30.3257 on the CPU in float32, for both; `eval-window-1024-zeroshot-gpu.yaml` and `eval-gpt2-baseline-gpu.yaml` are the GPU pair). MLX 0.32.5's fused window has no backward pass (under gradients it falls back to a dense n x n matmul and warns "window support for backward attention is NYI"), so the kernel is block-banded tiles instead: queries are cut into tiles of `window_size` tokens, each tile reads its own keys plus the previous tile's under one fixed `(w, 2w)` mask, and the whole thing is matmul, `where` and softmax. Cost and memory are O(n * w) in both passes, on CPU and GPU. The window has no default:
 
 ```yaml
 methods:
   sliding_window:
     window_size: 128
+    sink_tokens: 4     # optional, default 0 (#30)
 ```
+
+**Attention sinks (#30).** `sink_tokens: s` keeps the first `s` positions visible to every query beside its band (StreamingLLM, arXiv:2309.17453): query `i` reads `{j : 0 <= i - j < w}` plus `{j < s, j <= i}`. Pretrained GPT-2 parks a large share of its attention on the first tokens, and a plain window that drops them collapses (window 64 zero-shot: 9290). Each tile scores the `s` sink keys beside its band in one softmax; a sink column is unmasked only where `i - j >= w`, so a key the band already holds is never counted twice and a query before the sinks run out sees no later sink. Cost is O(n * (w + s)); `s = 0` runs exactly the sink-free code, and `w + s >= n` takes the softmax mixer's code. `sliding_window_decode_state.*` is the recurrent form (a ring of the last `w` keys and values plus the `s` sink entries) and is tested to equal the forward across the window boundary. Zero-shot WikiText-2 test perplexity (CPU, float32; `eval-window-{64,128,256}-sink{1,4}-zeroshot.yaml`, GPU twins `*-gpu.yaml`):
+
+| window | s = 0 | s = 1 | s = 4 |
+|---|---|---|---|
+| 64 | 9290.49 | 77.64 | 66.19 |
+| 128 | 4388.58 | 56.86 | 50.75 |
+| 256 | 1167.67 | 41.10 | 39.00 |
+
+The full softmax model scores 30.3257 on the same split. `s = 0` with the new binary gives 9290.49, the same as the kernel before sinks. `leakage-window-64-sink4-zeroshot.yaml` runs the causality probe on the window with sinks: Test D is 0 (causal-consistent).
 
 Recipes: `train-window-{64,128,256}.yaml` (the frozen recipe of `train-softmax-control.yaml`, only the window and run name differ), `eval-window-{64,128,256}.yaml` (the fine-tuned checkpoints), `eval-window-{64,128,256,1024}-zeroshot.yaml` (no fine-tune; the 1024 one is CPU and identical to `eval-gpt2-baseline.yaml` apart from the mixer), `leakage-window-{64,128,256}.yaml`, and three `sliding window w=...` cases in `bench-scaling.yaml`. The scaling report prints both the time and the memory slope; only the time slope has a ceiling (1.15) in the config.
 
@@ -263,11 +274,13 @@ Methods, one folder each:
 
 LoLCATs Eq. 6 per head: exact softmax over the last `w` tokens (the current one included) mixed, under one shared normaliser, with a Hedgehog linear branch over every key that has left the window: `y_n = [γ Σ_window exp(a_ni − c_n) v_i + φq(q_n)ᵀ S_n] / [γ Σ_window exp(a_ni − c_n) + φq(q_n)ᵀ z_n]`. `φ(x) = [softmax(xW) ⊕ softmax(−xW)]` with a separate 64×64, bias-free `W` for q and for k per layer and head (d_φ = 128, floored at 1e-12); `γ = sigmoid(logit)` per head, logit starts at −2.197 (γ = 0.1); `c_n` is the window maximum and is part of the model.
 
-Settings (`methods.hedgehog`, see `configs/train-hedgehog-w64.yaml`): `window_size` (required, ≥ 1), `feature_map_init` (`kaiming` default, or `identity`), `window_gate_initial_value` (default 0.1). The head count and head width come from the GPT-2 weights.
+Settings (`methods.hedgehog`, see `configs/train-hedgehog-w64.yaml`): `window_size` (required, ≥ 1), `sink_tokens` (default 0, #30), `feature_map_init` (`kaiming` default, or `identity`), `window_gate_initial_value` (default 0.1). The head count and head width come from the GPT-2 weights.
 
 Parameters under `blocks.{i}.mixer.`: GPT-2's own `qkv_weight/qkv_bias/output_weight/output_bias`, kept as imported (so `window_size ≥ N` reproduces the softmax mixer), plus `query_feature_map_weight`, `key_feature_map_weight` (both `(heads, d, d)`) and `window_gate_logit` (`(heads)`). Residual dropout is applied like the softmax mixer; non-zero attention dropout is rejected.
 
 The training forward is chunkwise with chunk length `w`: a query in chunk `t` takes the softmax window from chunks `t−1` and `t` under a fixed band mask `0 ≤ n−i < w`, and the linear branch from the exclusive prefix state over chunks ≤ `t−2` plus the part of chunk `t−1` with `n−i ≥ w`. Memory is `O(N·(w + d_φ) + (N/w)·d_φ·d)`; there is no per-token cumulative sum of `φ(k)vᵀ`. `hedgehog_decode_state.*` is the recurrent form (ring of the last `w` keys and values, `S` 128×64, `z` 128, `tokens_seen`) and is tested to equal the forward across n = w and n = w+1.
+
+**Attention sinks (#30).** `sink_tokens: s` moves the first `s` keys into the softmax branch of every query for good: the softmax set is `{n−w+1..n} ∪ {j < s, j ≤ n}` and the linear set `{s..n−w}`, so each key is still in exactly one branch, and `c_n` is the maximum over the whole softmax set. Each chunk scores the `s` sink keys beside its band (a sink column is read only where `n−j ≥ w`, so the band never holds it twice), and the sinks' `φ(k)` is zeroed before the linear parts. γ applies from `n ≥ w + s`, where the linear set first has a key. Cost is `O(N·(w + s + d_φ)·d)`; `s = 0` runs exactly the sink-free code. The decode state keeps the `s` sink keys and values beside the ring and never folds an evicted sink into `S` and `z`. Zero-shot WikiText-2 test perplexity on the CPU (`eval-hedgehog-w64-zeroshot.yaml`, `eval-hedgehog-w64-sink4-zeroshot.yaml`; GPU twin `eval-hedgehog-w64-sink4-zeroshot-gpu.yaml`): 2350.30 with no sinks and 1828.97 with `s = 4`. Both use untrained feature maps, so the linear branch still dominates the error. Causality probe: `leakage-hedgehog-w64-sink4.yaml` (Test D 0, causal-consistent).
 
 Tests: the oracle is `tests/oracles/hedgehog_reference.*` (plain double C++, direct O(N²) with explicit index sets, no MLX); the finite-difference gate is `tests/component/test_hedgehog_gradients.cpp` (feature maps, γ, QKV, O, input). CPU only: `ctest --test-dir build/dev-local -R "Hedgehog|ChunkwiseHybrid|FeatureMap" -E "/gpu$"`. Recipes: `train-/eval-/leakage-hedgehog-w64.yaml` and the scaling case `bench-scaling-hedgehog.yaml` (`mixbench_scaling --config native/configs/bench-scaling-hedgehog.yaml`). The attention-transfer stage that trains φ and γ against the softmax teacher is #26's work and is not implemented here.
 

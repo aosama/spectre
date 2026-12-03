@@ -16,14 +16,19 @@ namespace mixbench::hedgehog_linear_attention {
 // tokens seen. When the window is full, the oldest key and value are evicted into
 // S and z through phi_k, exactly the set {j <= n - w} the forward uses.
 //
+// With s attention sinks (#30) the first s keys and values are also kept for good:
+// an evicted sink does not enter S and z, and token n reads the ring plus the
+// sinks p <= n - w the ring no longer holds, the forward's sets exactly. The state
+// grows by s keys and values, never with n.
+//
 // MLX arrays are immutable, so each step replaces the members and evaluates them,
 // which stops the lazy graph from growing across tokens.
 class HedgehogDecodeState {
  public:
-  // Throws std::invalid_argument for window_size < 1, a non-positive batch size or head width,
-  // or parameters whose shapes do not match head_width.
-  HedgehogDecodeState(const HedgehogHeadParameters& head_parameters, int window_size, int batch_size, int head_width,
-                      mlx::core::StreamOrDevice stream = {});
+  // Throws std::invalid_argument for window_size < 1, sink_token_count < 0, a non-positive batch
+  // size or head width, or parameters whose shapes do not match head_width.
+  HedgehogDecodeState(const HedgehogHeadParameters& head_parameters, int window_size, int sink_token_count,
+                      int batch_size, int head_width, mlx::core::StreamOrDevice stream = {});
 
   // query, key, value (B, H, head_width) of the next position -> output (B, H, head_width).
   // Throws std::invalid_argument for a wrong shape.
@@ -38,9 +43,11 @@ class HedgehogDecodeState {
   };
   WindowSums window_sums(const mlx::core::array& query_row) const;
   void evict_oldest_into_linear_state(int ring_slot);
+  void store_token(const mlx::core::array& key, const mlx::core::array& value);
 
   HedgehogHeadParameters head_parameters_;
   int window_size_;
+  int sink_token_count_;
   int batch_size_;
   int head_count_;
   int head_width_;
@@ -50,6 +57,8 @@ class HedgehogDecodeState {
   mlx::core::array value_ring_;    // (B, H, w, d)
   mlx::core::array linear_state_;  // (B, H, d_phi, d): S
   mlx::core::array linear_norm_;   // (B, H, d_phi): z
+  mlx::core::array sink_keys_;     // (B, H, s, d): token p < s in row p
+  mlx::core::array sink_values_;   // (B, H, s, d)
 };
 
 }  // namespace mixbench::hedgehog_linear_attention
