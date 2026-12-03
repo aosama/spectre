@@ -95,6 +95,7 @@ set(MIXBENCH_TEST_DEFINITIONS "")
 set(MIXBENCH_TEST_LIBRARIES "")
 include(methods/softmax_attention/method.cmake)
 include(methods/spectre/method.cmake)
+include(methods/caracal/method.cmake)
 
 # The scaling benchmark (T4.2) and the layer it shares with the GPU kernel
 # profile (T4.3) are not attention methods, so they live under src/bench and are
@@ -109,6 +110,7 @@ set(MIXBENCH_BENCH_TEST_SOURCES
 
 add_library(mixbench_core STATIC
   src/math/activations.cpp
+  src/math/fft_length.cpp
   src/math/affine.cpp
   src/params/parameter_initializers.cpp
   src/params/named_parameters.cpp
@@ -121,6 +123,7 @@ add_library(mixbench_core STATIC
   src/model/gpt2_weights.cpp
   src/model/gpt2_model.cpp
   src/model/transplant.cpp
+  src/model/layered_mixer.cpp
   src/model/mixer_registry.cpp
   src/model/model_assembly.cpp
   src/reporting/progress_reporter.cpp
@@ -190,6 +193,7 @@ mixbench_add_test_suite(mixbench_unit_tests unit
   tests/unit/test_gpt2_model.cpp
   tests/unit/test_transplant.cpp
   tests/unit/test_mixer_registry.cpp
+  tests/unit/test_layered_mixer.cpp
   tests/unit/test_checkpoint.cpp
   tests/unit/test_trainer.cpp
   tests/unit/test_leakage_probe.cpp

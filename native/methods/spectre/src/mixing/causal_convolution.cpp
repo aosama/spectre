@@ -5,6 +5,8 @@
 #include <string>
 #include <vector>
 
+#include "mixbench/fft_length.hpp"
+
 namespace mx = mlx::core;
 
 namespace mixbench::spectre {
@@ -27,14 +29,6 @@ struct ConvolutionGeometry {
   // For each output position: which row of the flattened (chunk, fft slot) result holds it.
   std::vector<int> output_rows;
 };
-
-int next_power_of_two(int minimum_length) {
-  int candidate_length = 1;
-  while (candidate_length < minimum_length) {
-    candidate_length *= 2;
-  }
-  return candidate_length;
-}
 
 void validate_inputs(const mx::array& values, const mx::array& kernels, const ChunkLayout& layout) {
   if (values.ndim() != 3 || kernels.ndim() != 3) {
