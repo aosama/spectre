@@ -60,6 +60,17 @@ TEST(TrainingBatches, should_reject_a_negative_seed_or_epoch) {
   EXPECT_THROW(mixbench::epoch_block_order_seed(0, -1), std::invalid_argument);
 }
 
+// The distillation runner reseeds dropout per global step with this, so a
+// neighbouring (seed, step) pair must not collide the way seed + step did.
+TEST(TrainingBatches, should_give_distinct_repeatable_seeds_per_counter_including_the_largest_counter) {
+  EXPECT_EQ(mixbench::seed_for_counter(5, 3), mixbench::seed_for_counter(5, 3));
+  EXPECT_NE(mixbench::seed_for_counter(5, 3), mixbench::seed_for_counter(6, 2));
+  EXPECT_NE(mixbench::seed_for_counter(5, 3), mixbench::seed_for_counter(3, 5));
+  EXPECT_NE(mixbench::seed_for_counter(0, 0), mixbench::seed_for_counter(0, 2147483647));
+  EXPECT_EQ(mixbench::epoch_block_order_seed(9, 4), mixbench::seed_for_counter(9, 4));
+  EXPECT_THROW(mixbench::seed_for_counter(1, -1), std::invalid_argument);
+}
+
 TEST(TrainingBatches, should_count_whole_steps_and_reject_a_split_smaller_than_one_effective_batch) {
   EXPECT_EQ(mixbench::steps_in_one_epoch(17, 2, 4), 2);
   EXPECT_EQ(mixbench::steps_in_one_epoch(8, 2, 4), 1);

@@ -39,6 +39,11 @@ double metadata_double(const std::unordered_map<std::string, std::string>& metad
   }
 }
 
+bool is_counter_key(const std::string& metadata_key) {
+  return metadata_key == "step" || metadata_key == "epoch" || metadata_key == "bad_epochs" ||
+         metadata_key == "best_validation_loss" || metadata_key == "run_name";
+}
+
 bool starts_with(const std::string& text, const char* prefix) {
   const std::string prefix_text(prefix);
   return text.size() >= prefix_text.size() && text.compare(0, prefix_text.size(), prefix_text) == 0;
@@ -61,6 +66,24 @@ void require_moment_pair(const OptimizerMoments& moments, const std::string& par
   if (first->second.first_moment.shape() != parameter->second.shape() ||
       first->second.second_moment.shape() != parameter->second.shape()) {
     throw std::invalid_argument("checkpoint moment shape does not match '" + parameter_name + "'");
+  }
+}
+
+// Counters go to their fields; every other key is a caller's extra metadata.
+void read_checkpoint_metadata(const std::unordered_map<std::string, std::string>& metadata,
+                              TrainingCheckpoint& checkpoint) {
+  checkpoint.completed_steps = metadata_int(metadata, "step");
+  checkpoint.epoch = metadata_int(metadata, "epoch");
+  checkpoint.bad_epochs = metadata_int(metadata, "bad_epochs");
+  checkpoint.best_validation_loss = metadata_double(metadata, "best_validation_loss");
+  checkpoint.run_name = metadata_text(metadata, "run_name");
+  for (const auto& [metadata_key, metadata_value] : metadata) {
+    if (!is_counter_key(metadata_key)) {
+      checkpoint.extra_metadata.emplace(metadata_key, metadata_value);
+    }
+  }
+  if (checkpoint.completed_steps < 0 || checkpoint.epoch < 0 || checkpoint.bad_epochs < 0) {
+    throw std::invalid_argument("checkpoint counters must be >= 0");
   }
 }
 
@@ -87,13 +110,18 @@ void save_training_checkpoint(const std::filesystem::path& checkpoint_path, cons
   }
   char loss_text[64];
   std::snprintf(loss_text, sizeof(loss_text), "%.17g", checkpoint.best_validation_loss);
-  const std::unordered_map<std::string, std::string> metadata = {
+  std::unordered_map<std::string, std::string> metadata = {
       {"step", std::to_string(checkpoint.completed_steps)},
       {"epoch", std::to_string(checkpoint.epoch)},
       {"bad_epochs", std::to_string(checkpoint.bad_epochs)},
       {"best_validation_loss", loss_text},
       {"run_name", checkpoint.run_name},
   };
+  for (const auto& [metadata_key, metadata_value] : checkpoint.extra_metadata) {
+    if (!metadata.emplace(metadata_key, metadata_value).second) {
+      throw std::invalid_argument("checkpoint extra metadata '" + metadata_key + "' collides with a counter");
+    }
+  }
   if (checkpoint_path.has_parent_path()) {
     std::filesystem::create_directories(checkpoint_path.parent_path());
   }
@@ -138,14 +166,7 @@ TrainingCheckpoint load_training_checkpoint(const std::filesystem::path& checkpo
     (void)second_moment;
     require_moment_pair(checkpoint.moments, parameter_name, checkpoint.parameters);
   }
-  checkpoint.completed_steps = metadata_int(metadata, "step");
-  checkpoint.epoch = metadata_int(metadata, "epoch");
-  checkpoint.bad_epochs = metadata_int(metadata, "bad_epochs");
-  checkpoint.best_validation_loss = metadata_double(metadata, "best_validation_loss");
-  checkpoint.run_name = metadata_text(metadata, "run_name");
-  if (checkpoint.completed_steps < 0 || checkpoint.epoch < 0 || checkpoint.bad_epochs < 0) {
-    throw std::invalid_argument("checkpoint counters must be >= 0");
-  }
+  read_checkpoint_metadata(metadata, checkpoint);
   return checkpoint;
 }
 

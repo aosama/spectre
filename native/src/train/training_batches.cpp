@@ -23,14 +23,16 @@ std::uint64_t mix_bits(std::uint64_t packed_value) {
 
 }  // namespace
 
-std::uint32_t epoch_block_order_seed(int seed, int epoch) {
-  if (seed < 0 || epoch < 0) {
-    throw std::invalid_argument("seed and epoch must be >= 0, got seed " + std::to_string(seed) + " epoch " +
-                                std::to_string(epoch));
+std::uint32_t epoch_block_order_seed(int seed, int epoch) { return seed_for_counter(seed, epoch); }
+
+std::uint32_t seed_for_counter(int seed, int counter) {
+  if (seed < 0 || counter < 0) {
+    throw std::invalid_argument("seed and counter must be >= 0, got seed " + std::to_string(seed) + " counter " +
+                                std::to_string(counter));
   }
-  const std::uint64_t packed_seed_and_epoch =
-      (static_cast<std::uint64_t>(static_cast<std::uint32_t>(seed)) << 32) | static_cast<std::uint32_t>(epoch);
-  return static_cast<std::uint32_t>(mix_bits(packed_seed_and_epoch) >> 32);
+  const std::uint64_t packed_seed_and_counter =
+      (static_cast<std::uint64_t>(static_cast<std::uint32_t>(seed)) << 32) | static_cast<std::uint32_t>(counter);
+  return static_cast<std::uint32_t>(mix_bits(packed_seed_and_counter) >> 32);
 }
 
 int steps_in_one_epoch(int block_count, int micro_batch, int accumulation_steps) {

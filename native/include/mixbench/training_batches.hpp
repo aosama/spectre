@@ -17,6 +17,11 @@ namespace mixbench {
 // Throws std::invalid_argument for a negative seed or epoch.
 std::uint32_t epoch_block_order_seed(int seed, int epoch);
 
+// The same hash for any other per-counter stream, such as the dropout key of
+// one distillation step, so a resumed run draws what an uninterrupted one drew.
+// Throws std::invalid_argument for a negative seed or counter.
+std::uint32_t seed_for_counter(int seed, int counter);
+
 // Whole optimizer steps in one pass over block_count blocks. The tail that does
 // not fill an effective batch is skipped. Throws std::invalid_argument when not
 // even one effective batch fits.

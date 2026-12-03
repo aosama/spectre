@@ -10,6 +10,7 @@
 
 #include <yaml-cpp/yaml.h>
 
+#include "distillation_section.hpp"
 #include "yaml_fields.hpp"
 
 
@@ -17,9 +18,10 @@ namespace mixbench {
 
 namespace {
 
-constexpr std::array<std::string_view, 10> kTopLevelKeys = {
+constexpr std::array<std::string_view, 11> kTopLevelKeys = {
     "compute", "gpt2",    "data",     "methods",     "training",
-    "eval",    "leakage", "scaling", "gpu_profile", "tokenize"};
+    "eval",    "leakage", "scaling", "gpu_profile", "tokenize",
+    "distillation"};
 
 constexpr std::array<std::string_view, 2> kComputeKeys = {"device", "matmul_precision"};
 constexpr std::array<std::string_view, 2> kGpt2Keys = {"head_count", "weights_path"};
@@ -527,6 +529,10 @@ ExperimentConfig parse_experiment_config(const std::string& yaml_text) {
   if (document["tokenize"]) {
     experiment.tokenize = read_tokenize(require_mapping(document, "tokenize"));
   }
+  // Issue #26: the section's own reader lives in distillation_section.cpp.
+  if (document["distillation"]) {
+    experiment.distillation = read_distillation_section(require_mapping(document, "distillation"));
+  }
   return experiment;
 }
 
@@ -574,6 +580,10 @@ const GpuProfileConfig& require_gpu_profile(const ExperimentConfig& experiment) 
 
 const WikiText2TokenizeConfig& require_tokenize(const ExperimentConfig& experiment) {
   return require_section(experiment.tokenize, "tokenize");
+}
+
+const DistillationConfig& require_distillation(const ExperimentConfig& experiment) {
+  return require_section(experiment.distillation, "distillation");
 }
 
 const LeakageProbeConfig& require_leakage(const ExperimentConfig& experiment) {

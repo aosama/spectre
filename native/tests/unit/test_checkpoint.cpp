@@ -99,6 +99,19 @@ TEST_P(CheckpointTest, should_reject_a_file_without_training_metadata_a_lone_sec
   EXPECT_THROW(mixbench::load_training_checkpoint(negative_step.path()), std::invalid_argument);
 }
 
+TEST_P(CheckpointTest, should_round_trip_extra_metadata_and_reject_a_key_that_shadows_a_counter) {
+  const support::ScopedTempPath file("mixbench_checkpoint_extra_metadata.safetensors");
+  mixbench::TrainingCheckpoint checkpoint = sample_checkpoint(GetParam());
+  checkpoint.extra_metadata = {{"distillation.stage", "A"}, {"distillation.stage_step", "7"}};
+  mixbench::save_training_checkpoint(file.path(), checkpoint);
+  const mixbench::TrainingCheckpoint loaded = mixbench::load_training_checkpoint(file.path());
+  EXPECT_EQ(loaded.extra_metadata.at("distillation.stage"), "A");
+  EXPECT_EQ(loaded.extra_metadata.at("distillation.stage_step"), "7");
+  EXPECT_FALSE(loaded.extra_metadata.contains("step")) << "counters are not extra metadata";
+  checkpoint.extra_metadata = {{"step", "9"}};
+  EXPECT_THROW(mixbench::save_training_checkpoint(file.path(), checkpoint), std::invalid_argument);
+}
+
 TEST_P(CheckpointTest, should_throw_a_runtime_error_when_the_file_is_missing) {
   const support::ScopedTempPath file("mixbench_checkpoint_absent.safetensors");
   try {

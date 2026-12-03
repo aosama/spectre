@@ -263,11 +263,33 @@ target_sources(mixbench_core PRIVATE
   src/train/gradient_accumulation.cpp
   src/train/grouped_adamw.cpp
   src/config/yaml_fields.cpp
-  src/model/mixer_comparison.cpp)
+  src/config/distillation_section.cpp
+  src/model/mixer_comparison.cpp
+  src/train/distillation_stage_plan.cpp
+  src/train/distillation_losses.cpp
+  src/train/distillation_models.cpp
+  src/train/distillation_objective.cpp
+  src/train/distillation_optimizer_groups.cpp
+  src/train/distillation_step.cpp
+  src/train/distillation_validation.cpp
+  src/train/distillation_checkpoint.cpp
+  src/train/distillation_log.cpp
+  src/train/distillation_runner.cpp)
+
+# --config distill-*.yaml runs the staged distillation protocol.
+add_executable(mixbench_distill apps/mixbench_distill.cpp)
+target_link_libraries(mixbench_distill PRIVATE mixbench_core mixbench_warnings)
 target_sources(mixbench_unit_tests PRIVATE
   tests/unit/test_logit_divergence.cpp
   tests/unit/test_training_batches.cpp
   tests/unit/test_parameter_roles.cpp
   tests/unit/test_grouped_adamw.cpp
   tests/unit/test_learning_rate_groups.cpp
-  tests/unit/test_mixer_comparison.cpp)
+  tests/unit/test_mixer_comparison.cpp
+  tests/unit/test_distillation_config.cpp
+  tests/unit/test_distillation_stage_plan.cpp
+  tests/unit/test_distillation_losses.cpp
+  tests/unit/test_distillation_optimizer_groups.cpp
+  tests/unit/test_distillation_models.cpp)
+target_sources(mixbench_component_tests PRIVATE
+  tests/component/test_distillation.cpp)

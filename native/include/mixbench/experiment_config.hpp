@@ -8,6 +8,7 @@
 
 #include <mlx/mlx.h>
 
+#include "mixbench/distillation_config.hpp"
 #include "mixbench/learning_rate_groups.hpp"
 #include "mixbench/matmul_precision.hpp"
 #include "mixbench/method_sections.hpp"
@@ -149,6 +150,8 @@ struct ExperimentConfig {
   std::optional<ScalingBenchmarkConfig> scaling;
   std::optional<GpuProfileConfig> gpu_profile;
   std::optional<WikiText2TokenizeConfig> tokenize;
+  // Issue #26: the `distillation` section, read by mixbench_distill.
+  std::optional<DistillationConfig> distillation;
 };
 
 // Throws std::invalid_argument for an unknown key, a missing required key, or a
@@ -170,5 +173,6 @@ const LeakageProbeConfig& require_leakage(const ExperimentConfig& experiment);
 const ScalingBenchmarkConfig& require_scaling(const ExperimentConfig& experiment);
 const GpuProfileConfig& require_gpu_profile(const ExperimentConfig& experiment);
 const WikiText2TokenizeConfig& require_tokenize(const ExperimentConfig& experiment);
+const DistillationConfig& require_distillation(const ExperimentConfig& experiment);
 
 }  // namespace mixbench
