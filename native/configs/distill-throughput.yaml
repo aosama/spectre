@@ -1,0 +1,60 @@
+# Issue #26 throughput measurement: 20 steps of each objective with the E0.2
+# batch shape (8 x 4 x 1024 = 32768 tokens per step) on WikiText-103, to size
+# token budgets. Read the "tok/s" of each "stage ... done" line; it counts
+# optimizer-step time only (no validation, no saving).
+#
+# Run:  native/build/dev-local/mixbench_distill --config native/configs/distill-throughput.yaml
+compute:
+  device: gpu
+  matmul_precision: float32
+gpt2:
+  head_count: 12
+  weights_path: weights/gpt2-small.safetensors
+data:
+  tokens_path: data/wikitext103-gpt2-tokens.safetensors
+distillation:
+  student:
+    mixer: softmax
+    reinitialize_mixer_std: 0.02
+  micro_batch: 8
+  accumulation_steps: 4
+  seed: 42
+  resume: false
+  checkpoint_directory: checkpoints
+  run_name: distill-throughput
+  save_every_steps: 1000
+  wall_clock_budget_seconds: 3600
+  validation_block_count: 8
+  stages:
+    - name: A
+      enabled: true
+      objective: layer_output_matching
+      comparison_point: after_output_projection
+      budget_steps: 20
+      weight_decay: 0.0
+      gradient_clip_norm: 1.0
+      log_every_steps: 5
+      learning_rate_groups:
+        - {name: mixer, select: [mixer], peak: 1.0e-3, floor: 1.0e-5}
+    - name: B
+      enabled: true
+      objective: logit_kl
+      budget_steps: 20
+      weight_decay: 0.05
+      gradient_clip_norm: 1.0
+      log_every_steps: 5
+      residual_dropout: 0.1
+      learning_rate_groups:
+        - {name: mixer, select: [mixer], peak: 1.0e-4, floor: 1.0e-5}
+        - {name: backbone, select: [backbone], peak: 1.0e-5, floor: 1.0e-6}
+    - name: C
+      enabled: true
+      objective: cross_entropy
+      budget_steps: 20
+      weight_decay: 0.05
+      gradient_clip_norm: 1.0
+      log_every_steps: 5
+      residual_dropout: 0.1
+      learning_rate_groups:
+        - {name: mixer, select: [mixer], peak: 1.0e-4, floor: 1.0e-5}
+        - {name: backbone, select: [backbone], peak: 1.0e-5, floor: 1.0e-6}

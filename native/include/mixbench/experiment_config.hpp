@@ -129,7 +129,10 @@ struct GpuProfileConfig {
 struct WikiText2TokenizeConfig {
   std::string vocabulary_path;   // GPT-2 vocab.json
   std::string merges_path;       // GPT-2 merges.txt
-  std::string train_parquet_path;
+  // Train shards in order; their rows are concatenated before the join, as the
+  // Hugging Face loader does. WikiText-2 has one file, WikiText-103 two
+  // (YAML: train_parquet_path for one file, train_parquet_paths for a list).
+  std::vector<std::string> train_parquet_paths;
   std::string validation_parquet_path;
   std::string test_parquet_path;
   int block_length = 0;

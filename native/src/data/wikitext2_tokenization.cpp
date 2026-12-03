@@ -2,7 +2,10 @@
 
 #include <array>
 #include <stdexcept>
+#include <iterator>
+#include <string>
 #include <utility>
+#include <vector>
 
 #include "mixbench/gpt2_tokenizer.hpp"
 #include "mixbench/progress_reporter.hpp"
@@ -15,7 +18,7 @@ namespace {
 
 struct SplitSource {
   std::string split_name;
-  std::string parquet_path;
+  std::vector<std::string> parquet_shard_paths;  // read in order, rows concatenated
 };
 
 struct SplitText {
@@ -53,16 +56,28 @@ class CorpusProgressObserver : public EncodeProgressObserver {
 };
 
 std::array<SplitSource, 3> split_sources(const WikiText2TokenizeConfig& tokenize_config) {
-  return {SplitSource{"train", tokenize_config.train_parquet_path},
-          SplitSource{"validation", tokenize_config.validation_parquet_path},
-          SplitSource{"test", tokenize_config.test_parquet_path}};
+  return {SplitSource{"train", tokenize_config.train_parquet_paths},
+          SplitSource{"validation", {tokenize_config.validation_parquet_path}},
+          SplitSource{"test", {tokenize_config.test_parquet_path}}};
+}
+
+// Shard rows are concatenated before the join, so a split cut into shards joins
+// exactly as the one table the Hugging Face loader builds from them.
+std::vector<std::string> read_split_rows(const SplitSource& source, ProgressReporter& reporter) {
+  std::vector<std::string> rows;
+  for (std::size_t shard_index = 0; shard_index < source.parquet_shard_paths.size(); ++shard_index) {
+    reporter.update(0.0, "reading " + source.split_name + " parquet " + std::to_string(shard_index + 1) + "/" +
+                             std::to_string(source.parquet_shard_paths.size()));
+    std::vector<std::string> shard_rows = read_wikitext2_rows(source.parquet_shard_paths[shard_index]);
+    rows.insert(rows.end(), std::make_move_iterator(shard_rows.begin()), std::make_move_iterator(shard_rows.end()));
+  }
+  return rows;
 }
 
 std::vector<SplitText> read_split_texts(const WikiText2TokenizeConfig& tokenize_config, ProgressReporter& reporter) {
   std::vector<SplitText> split_texts;
   for (const SplitSource& source : split_sources(tokenize_config)) {
-    reporter.update(0.0, "reading " + source.split_name + " parquet");
-    const std::vector<std::string> rows = read_wikitext2_rows(source.parquet_path);
+    const std::vector<std::string> rows = read_split_rows(source, reporter);
     split_texts.push_back(SplitText{source.split_name, rows.size(), join_wikitext2_rows(rows)});
   }
   return split_texts;

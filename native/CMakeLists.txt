@@ -293,3 +293,7 @@ target_sources(mixbench_unit_tests PRIVATE
   tests/unit/test_distillation_models.cpp)
 target_sources(mixbench_component_tests PRIVATE
   tests/component/test_distillation.cpp)
+# Skips, naming the missing file, without the data/wikitext-103-raw-v1 symlinks.
+# Run: ctest --test-dir build/<preset> -L acceptance -R WikiText103 -V
+target_sources(mixbench_acceptance_tests PRIVATE
+  tests/acceptance/test_wikitext103_token_digests.cpp)

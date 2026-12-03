@@ -1,8 +1,10 @@
 #include <gtest/gtest.h>
 
+#include <filesystem>
 #include <stdexcept>
 #include <string>
 
+#include "mixbench/distillation_stage_plan.hpp"
 #include "mixbench/experiment_config.hpp"
 
 namespace {
@@ -106,6 +108,20 @@ TEST(DistillationConfig, should_reject_repeated_or_all_disabled_stages_and_unkno
   inverted_rates.replace(inverted_rates.find("floor: 1.0e-5"), 13, "floor: 1.0e-3");
   expect_rejected(distillation_yaml(std::string(kStageA) + inverted_rates), "0 <= floor <= peak");
   expect_rejected(distillation_yaml(std::string(kStageA) + "    - {}\n"), "missing required key 'name'");
+}
+
+TEST(DistillationConfig, should_load_the_committed_configs_and_plan_e02_stage_a_as_20m_tokens) {
+  const std::filesystem::path config_directory(MIXBENCH_CONFIG_DIR);
+  for (const char* config_name : {"distill-softmax-wiring.yaml", "distill-throughput.yaml"}) {
+    EXPECT_NO_THROW(mixbench::require_distillation(mixbench::load_experiment_config(config_directory / config_name)))
+        << config_name;
+  }
+  const mixbench::ExperimentConfig e02 =
+      mixbench::load_experiment_config(config_directory / "distill-e0.2-relearned-softmax-stage-a.yaml");
+  const mixbench::DistillationPlan plan = mixbench::plan_distillation(mixbench::require_distillation(e02), 1024);
+  EXPECT_EQ(plan.tokens_per_step, 32768);
+  EXPECT_EQ(plan.total_steps, 611);
+  EXPECT_DOUBLE_EQ(mixbench::require_distillation(e02).student.reinitialize_mixer_std, 0.02);
 }
 
 TEST(DistillationConfig, should_reject_a_reinitialized_student_loaded_from_a_checkpoint) {

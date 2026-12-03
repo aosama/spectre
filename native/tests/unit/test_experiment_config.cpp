@@ -315,12 +315,42 @@ TEST(ExperimentConfig, should_load_the_committed_tokenize_config_with_its_pins) 
       mixbench::load_experiment_config(config_directory / "tokenize-wikitext2.yaml");
   const mixbench::WikiText2TokenizeConfig& tokenize = mixbench::require_tokenize(experiment);
   EXPECT_EQ(tokenize.vocabulary_path, "weights/gpt2-tokenizer/vocab.json");
-  EXPECT_EQ(tokenize.train_parquet_path, "data/wikitext-2-raw-v1/train.parquet");
+  EXPECT_EQ(tokenize.train_parquet_paths, (std::vector<std::string>{"data/wikitext-2-raw-v1/train.parquet"}));
   EXPECT_EQ(tokenize.block_length, 1024);
   EXPECT_EQ(mixbench::require_token_data(experiment).tokens_path, "data/wikitext2-gpt2-tokens.safetensors");
   ASSERT_EQ(tokenize.expected_sha256_by_split.size(), 3u);
   EXPECT_EQ(tokenize.expected_sha256_by_split.at("test"),
             "bd923ea6e61d1d2ca19180ffad2ca4297434dc3afd5a8800678980b948acdf78");
+}
+
+// WikiText-103's validation and test Parquet files are WikiText-2's, byte for byte.
+TEST(ExperimentConfig, should_pin_wikitext103_validation_and_test_to_the_wikitext2_digests) {
+  const std::filesystem::path config_directory(MIXBENCH_CONFIG_DIR);
+  const mixbench::WikiText2TokenizeConfig wikitext103 =
+      mixbench::require_tokenize(mixbench::load_experiment_config(config_directory / "tokenize-wikitext103.yaml"));
+  const mixbench::WikiText2TokenizeConfig wikitext2 =
+      mixbench::require_tokenize(mixbench::load_experiment_config(config_directory / "tokenize-wikitext2.yaml"));
+  EXPECT_EQ(wikitext103.train_parquet_paths.size(), 2u);
+  EXPECT_EQ(wikitext103.expected_sha256_by_split.at("validation"), wikitext2.expected_sha256_by_split.at("validation"));
+  EXPECT_EQ(wikitext103.expected_sha256_by_split.at("test"), wikitext2.expected_sha256_by_split.at("test"));
+  EXPECT_NE(wikitext103.expected_sha256_by_split.at("train"), wikitext2.expected_sha256_by_split.at("train"));
+}
+
+TEST(ExperimentConfig, should_read_train_shards_in_order_and_require_exactly_one_train_key) {
+  const std::string shard_yaml =
+      tokenize_with("  train_parquet_path: data/train.parquet\n",
+                    "  train_parquet_paths: [data/train-00000.parquet, data/train-00001.parquet]\n");
+  EXPECT_EQ(mixbench::require_tokenize(mixbench::parse_experiment_config(shard_yaml)).train_parquet_paths,
+            (std::vector<std::string>{"data/train-00000.parquet", "data/train-00001.parquet"}));
+  const std::string both_keys = tokenize_with("  train_parquet_path: data/train.parquet\n",
+                                              "  train_parquet_path: data/train.parquet\n"
+                                              "  train_parquet_paths: [data/train.parquet]\n");
+  EXPECT_THROW(mixbench::parse_experiment_config(both_keys), std::invalid_argument);
+  EXPECT_THROW(mixbench::parse_experiment_config(tokenize_with("  train_parquet_path: data/train.parquet\n", "")),
+               std::invalid_argument);
+  EXPECT_THROW(mixbench::parse_experiment_config(
+                   tokenize_with("  train_parquet_path: data/train.parquet\n", "  train_parquet_paths: []\n")),
+               std::invalid_argument);
 }
 
 TEST(ExperimentConfig, should_leave_tokenize_pins_empty_when_absent) {

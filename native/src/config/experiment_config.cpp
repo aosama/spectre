@@ -55,9 +55,9 @@ constexpr std::array<std::string_view, 8> kScalingKeys = {"sequence_lengths", "b
                                                           "output_directory", "cases"};
 constexpr std::array<std::string_view, 5> kScalingCaseKeys = {"label", "mixer", "settings", "max_sequence_length",
                                                               "maximum_time_slope"};
-constexpr std::array<std::string_view, 7> kTokenizeKeys = {
-    "vocabulary_path",         "merges_path",  "train_parquet_path", "validation_parquet_path",
-    "test_parquet_path",       "block_length", "expected_sha256"};
+constexpr std::array<std::string_view, 8> kTokenizeKeys = {
+    "vocabulary_path",   "merges_path",  "train_parquet_path", "train_parquet_paths", "validation_parquet_path",
+    "test_parquet_path", "block_length", "expected_sha256"};
 constexpr std::array<std::string_view, 3> kSplitKeys = {"train", "validation", "test"};
 constexpr std::array<std::string_view, 6> kLeakageKeys = {"mixer",          "split",          "block_count",
                                                           "split_position", "prefix_lengths", "checkpoint_path"};
@@ -453,12 +453,25 @@ std::map<std::string, std::string> read_expected_sha256(const YAML::Node& sectio
   return expected_sha256_by_split;
 }
 
+// One train file, or an ordered list of shards (WikiText-103 ships two); never both.
+std::vector<std::string> read_train_parquet_paths(const YAML::Node& section) {
+  const bool has_single_path = static_cast<bool>(section["train_parquet_path"]);
+  const bool has_shard_paths = static_cast<bool>(section["train_parquet_paths"]);
+  if (has_single_path == has_shard_paths) {
+    throw std::invalid_argument("tokenize needs exactly one of train_parquet_path and train_parquet_paths");
+  }
+  if (has_single_path) {
+    return {read_non_empty_text(section, "tokenize", "train_parquet_path")};
+  }
+  return yaml_fields::read_text_list(section, "tokenize", "train_parquet_paths");
+}
+
 WikiText2TokenizeConfig read_tokenize(const YAML::Node& section) {
   reject_unknown_keys(section, "tokenize", kTokenizeKeys);
   WikiText2TokenizeConfig tokenize;
   tokenize.vocabulary_path = read_non_empty_text(section, "tokenize", "vocabulary_path");
   tokenize.merges_path = read_non_empty_text(section, "tokenize", "merges_path");
-  tokenize.train_parquet_path = read_non_empty_text(section, "tokenize", "train_parquet_path");
+  tokenize.train_parquet_paths = read_train_parquet_paths(section);
   tokenize.validation_parquet_path = read_non_empty_text(section, "tokenize", "validation_parquet_path");
   tokenize.test_parquet_path = read_non_empty_text(section, "tokenize", "test_parquet_path");
   tokenize.block_length = read_int(section, "tokenize", "block_length");
