@@ -5,6 +5,7 @@
 #include <stdexcept>
 
 #include "mixbench/hedgehog_linear_attention/feature_map.hpp"
+#include "mixbench/tiled_sequence.hpp"
 
 namespace mx = mlx::core;
 
@@ -34,7 +35,7 @@ ChunkLayout make_chunk_layout(const mx::array& queries, int window_size) {
   const int token_count = queries.shape(2);
   const int chunk_length = std::min(window_size, token_count);
   return ChunkLayout{queries.shape(0), queries.shape(1), token_count, window_size, chunk_length,
-                     (token_count + chunk_length - 1) / chunk_length};
+                     tile_count_for(token_count, chunk_length)};
 }
 
 void validate_inputs(const mx::array& queries, const mx::array& keys, const mx::array& values,
@@ -56,33 +57,6 @@ void validate_inputs(const mx::array& queries, const mx::array& keys, const mx::
   if (window_gate.ndim() != 1 || window_gate.shape(0) != queries.shape(1)) {
     throw std::invalid_argument("window_gate must hold one gamma per head");
   }
-}
-
-// (B, H, N, f) -> (B, H, T, w, f), zero-padded at the end. Padding sits after every
-// real token and the model is causal, so it influences only padded queries.
-mx::array split_into_chunks(const mx::array& tokens, const ChunkLayout& layout, mx::StreamOrDevice stream) {
-  const int padding = layout.chunk_count * layout.chunk_length - layout.token_count;
-  const mx::array padded =
-      padding > 0 ? mx::pad(tokens, {2}, {0}, {padding}, mx::array(0.0f), "constant", stream) : tokens;
-  return mx::reshape(padded,
-                     {layout.batch_size, layout.head_count, layout.chunk_count, layout.chunk_length, tokens.shape(3)},
-                     stream);
-}
-
-// (B, H, T, w, f) -> (B, H, T, 2w, f): chunk t's own tokens preceded by chunk t-1's
-// (an all-zero chunk in front of chunk 0, which the masks hide).
-mx::array pair_with_previous_chunk(const mx::array& chunks, mx::StreamOrDevice stream) {
-  const mx::Shape shape = chunks.shape();
-  mx::Shape single_chunk_shape = shape;
-  single_chunk_shape[2] = 1;
-  const mx::array empty_chunk = mx::zeros(single_chunk_shape, chunks.dtype(), stream);
-  mx::array previous_chunks = empty_chunk;
-  if (shape[2] > 1) {
-    mx::Shape kept_stop = shape;
-    kept_stop[2] = shape[2] - 1;
-    previous_chunks = mx::concatenate({empty_chunk, mx::slice(chunks, mx::Shape(5, 0), kept_stop, stream)}, 2, stream);
-  }
-  return mx::concatenate({previous_chunks, chunks}, 3, stream);
 }
 
 // Boolean masks over (chunk, query offset, key offset in the chunk pair), built from
@@ -121,8 +95,8 @@ BranchSums window_branch(const mx::array& query_chunks, const mx::array& key_pai
                          const mx::array& window_band, float window_logit_scale, mx::StreamOrDevice stream) {
   const mx::array logits = mx::multiply(mx::matmul(query_chunks, mx::swapaxes(key_pairs, -1, -2, stream), stream),
                                         mx::array(window_logit_scale), stream);
-  const float lowest = static_cast<float>(mx::finfo(logits.dtype()).min);
-  const mx::array band_logits = mx::where(window_band, logits, mx::array(lowest), stream);
+  const float masked_logit_floor = static_cast<float>(mx::finfo(logits.dtype()).min);
+  const mx::array band_logits = mx::where(window_band, logits, mx::array(masked_logit_floor), stream);
   const mx::array window_maximum = mx::max(band_logits, -1, /*keepdims=*/true, stream);
   const mx::array weights = mx::exp(mx::subtract(band_logits, window_maximum, stream), stream);
   return BranchSums{mx::matmul(weights, value_pairs, stream), mx::sum(weights, -1, /*keepdims=*/true, stream)};
@@ -150,11 +124,12 @@ mx::array exclusive_prefix_two_chunks_back(const mx::array& per_chunk_sums, mx::
   }
   mx::Shape lead_shape = per_chunk_sums.shape();
   lead_shape[2] = kChunksBack;
-  mx::Shape kept_stop = per_chunk_sums.shape();
-  kept_stop[2] = chunk_count - kChunksBack;
-  const mx::array inclusive = mx::cumsum(per_chunk_sums, 2, false, true, std::nullopt, stream);
-  const mx::array kept = mx::slice(inclusive, mx::Shape(per_chunk_sums.ndim(), 0), kept_stop, stream);
-  return mx::concatenate({mx::zeros(lead_shape, per_chunk_sums.dtype(), stream), kept}, 2, stream);
+  mx::Shape earlier_chunks_stop = per_chunk_sums.shape();
+  earlier_chunks_stop[2] = chunk_count - kChunksBack;
+  const mx::array running_chunk_sums = mx::cumsum(per_chunk_sums, 2, false, true, std::nullopt, stream);
+  const mx::array earlier_chunk_sums =
+      mx::slice(running_chunk_sums, mx::Shape(per_chunk_sums.ndim(), 0), earlier_chunks_stop, stream);
+  return mx::concatenate({mx::zeros(lead_shape, per_chunk_sums.dtype(), stream), earlier_chunk_sums}, 2, stream);
 }
 
 BranchSums prefix_branch(const mx::array& query_feature_chunks, const mx::array& key_feature_chunks,
@@ -181,11 +156,11 @@ mx::array effective_window_gate(const mx::array& window_gate, const mx::array& h
 
 mx::array merge_chunks_and_trim(const mx::array& chunk_outputs, const ChunkLayout& layout, mx::StreamOrDevice stream) {
   const int value_width = chunk_outputs.shape(4);
-  const mx::array merged = mx::reshape(
+  const mx::array token_major_outputs = mx::reshape(
       chunk_outputs, {layout.batch_size, layout.head_count, layout.chunk_count * layout.chunk_length, value_width},
       stream);
-  return mx::slice(merged, {0, 0, 0, 0}, {layout.batch_size, layout.head_count, layout.token_count, value_width},
-                   stream);
+  return mx::slice(token_major_outputs, {0, 0, 0, 0},
+                   {layout.batch_size, layout.head_count, layout.token_count, value_width}, stream);
 }
 
 }  // namespace
@@ -197,16 +172,16 @@ mx::array chunkwise_hybrid_attention(const mx::array& queries, const mx::array& 
   validate_inputs(queries, keys, values, query_features, key_features, window_gate, window_size);
   const ChunkLayout layout = make_chunk_layout(queries, window_size);
   const ChunkMasks masks = make_chunk_masks(layout, stream);
-  const mx::array query_chunks = split_into_chunks(queries, layout, stream);
-  const mx::array value_chunks = split_into_chunks(values, layout, stream);
-  const mx::array query_feature_chunks = split_into_chunks(query_features, layout, stream);
-  const mx::array key_feature_chunks = split_into_chunks(key_features, layout, stream);
-  const mx::array key_pairs = pair_with_previous_chunk(split_into_chunks(keys, layout, stream), stream);
-  const mx::array value_pairs = pair_with_previous_chunk(value_chunks, stream);
+  const mx::array query_chunks = cut_into_tiles(queries, layout.chunk_length, stream);
+  const mx::array value_chunks = cut_into_tiles(values, layout.chunk_length, stream);
+  const mx::array query_feature_chunks = cut_into_tiles(query_features, layout.chunk_length, stream);
+  const mx::array key_feature_chunks = cut_into_tiles(key_features, layout.chunk_length, stream);
+  const mx::array key_pairs = with_previous_tile(cut_into_tiles(keys, layout.chunk_length, stream), stream);
+  const mx::array value_pairs = with_previous_tile(value_chunks, stream);
   const BranchSums window = window_branch(query_chunks, key_pairs, value_pairs, masks.window_band,
                                           window_logit_scale, stream);
   const BranchSums pair_part = linear_pair_branch(query_feature_chunks,
-                                                  pair_with_previous_chunk(key_feature_chunks, stream), value_pairs,
+                                                  with_previous_tile(key_feature_chunks, stream), value_pairs,
                                                   masks.linear_pair_part, stream);
   const BranchSums prefix_part = prefix_branch(query_feature_chunks, key_feature_chunks, value_chunks, stream);
   const mx::array gate = effective_window_gate(window_gate, masks.has_linear_keys, layout, stream);

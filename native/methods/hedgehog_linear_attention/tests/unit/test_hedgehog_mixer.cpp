@@ -60,9 +60,9 @@ TEST_P(HedgehogMixerTest, should_keep_the_pretrained_projections_and_add_maps_an
   const mixbench::NamedParameters softmax_import = mixbench::transplant_mixers(
       support::make_tiny_hugging_face_weights(shape, 4, GetParam()), shape.head_count,
       mixbench::softmax_attention::SoftmaxAttentionMixer(), GetParam()).parameters;
-  for (const char* kept : {"qkv_weight", "qkv_bias", "output_weight", "output_bias"}) {
-    const std::string name = std::string("blocks.0.mixer.") + kept;
-    EXPECT_EQ(support::to_host_floats(imported.parameters.at(name)), support::to_host_floats(softmax_import.at(name))) << kept;
+  for (const char* pretrained_tensor_leaf : {"qkv_weight", "qkv_bias", "output_weight", "output_bias"}) {
+    const std::string name = std::string("blocks.0.mixer.") + pretrained_tensor_leaf;
+    EXPECT_EQ(support::to_host_floats(imported.parameters.at(name)), support::to_host_floats(softmax_import.at(name))) << pretrained_tensor_leaf;
   }
   EXPECT_EQ(imported.parameters.at("blocks.0.mixer.query_feature_map_weight").shape(), (mx::Shape{2, 4, 4}));
   EXPECT_EQ(imported.parameters.at("blocks.0.mixer.key_feature_map_weight").shape(), (mx::Shape{2, 4, 4}));

@@ -7,40 +7,15 @@
 
 #include <yaml-cpp/yaml.h>
 
+#include "mixbench/method_section_yaml.hpp"
+
 namespace mixbench::hedgehog_linear_attention {
 
 namespace {
 
+constexpr const char* kSectionName = "hedgehog";
 constexpr std::array<std::string_view, 3> kKnownKeys = {"window_size", "feature_map_init",
                                                         "window_gate_initial_value"};
-
-YAML::Node parse_section(const std::string& section_yaml) {
-  YAML::Node section;
-  try {
-    section = YAML::Load(section_yaml);
-  } catch (const YAML::Exception& parse_error) {
-    throw std::invalid_argument(std::string("invalid YAML in methods.hedgehog: ") + parse_error.what());
-  }
-  if (!section.IsMap()) {
-    throw std::invalid_argument("methods.hedgehog must be a mapping of settings");
-  }
-  return section;
-}
-
-// A misspelled key that silently kept its default would train the wrong model
-// for hours, so unknown keys are refused.
-void reject_unknown_keys(const YAML::Node& section) {
-  for (const auto& key_and_node : section) {
-    const std::string key_name = key_and_node.first.IsScalar() ? key_and_node.first.Scalar() : "";
-    bool is_known = false;
-    for (const std::string_view known_key : kKnownKeys) {
-      is_known = is_known || key_name == known_key;
-    }
-    if (!is_known) {
-      throw std::invalid_argument("unknown key '" + key_name + "' in methods.hedgehog");
-    }
-  }
-}
 
 template <typename ValueType>
 ValueType read_typed_key(const YAML::Node& section, const char* key_name, const char* type_description) {
@@ -73,8 +48,8 @@ FeatureMapInitialization parse_feature_map_initialization(const std::string& ini
 }
 
 HedgehogSettings parse_hedgehog_method_section(const std::string& section_yaml) {
-  const YAML::Node section = parse_section(section_yaml);
-  reject_unknown_keys(section);
+  const YAML::Node section = parse_method_section_mapping(kSectionName, section_yaml);
+  reject_unknown_method_keys(section, kSectionName, kKnownKeys);
   if (!section["window_size"]) {
     throw std::invalid_argument("methods.hedgehog requires window_size");
   }

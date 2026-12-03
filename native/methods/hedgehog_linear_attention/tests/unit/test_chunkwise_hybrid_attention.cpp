@@ -94,15 +94,16 @@ TEST_P(ChunkwiseHybridAttention, should_not_change_when_a_constant_is_added_to_e
   const mx::array query_features = hedgehog::hedgehog_feature_map(queries, parameters.query_feature_map_weight, device);
   const mx::array key_features = hedgehog::hedgehog_feature_map(keys, parameters.key_feature_map_weight, device);
   const mx::array gate = mx::sigmoid(parameters.window_gate_logit, device);
-  const float scale = 1.0f / std::sqrt(8.0f);
+  const float window_logit_scale = 1.0f / std::sqrt(8.0f);
   const mx::array baseline =
-      hedgehog::chunkwise_hybrid_attention(queries, keys, values, query_features, key_features, gate, 32, scale, device);
+      hedgehog::chunkwise_hybrid_attention(queries, keys, values, query_features, key_features, gate, 32,
+                                           window_logit_scale, device);
   for (const float shift : {5.0f, -7.0f, 40.0f}) {
     const mx::array ones = mx::ones({1, 2, 150, 1}, mx::float32, device);
     const mx::array shifted_queries = mx::concatenate({queries, ones}, 3, device);
     const mx::array shifted_keys = mx::concatenate({keys, mx::multiply(ones, mx::array(shift * std::sqrt(8.0f)), device)}, 3, device);
     const mx::array shifted = hedgehog::chunkwise_hybrid_attention(shifted_queries, shifted_keys, values, query_features,
-                                                                   key_features, gate, 32, scale, device);
+                                                                   key_features, gate, 32, window_logit_scale, device);
     EXPECT_TRUE(support::is_close(support::to_host_floats(shifted), support::widen_to_double(support::to_host_floats(baseline)),
                                   1e-4, 1e-4))
         << "shift=" << shift;
@@ -138,7 +139,9 @@ TEST_P(ChunkwiseHybridAttention, should_leave_earlier_outputs_bit_identical_when
   const HeadsFixture baseline_fixture = make_heads_fixture(1, 2, 200, 8, 71);
   const std::vector<float> baseline =
       support::to_host_floats(hedgehog_testing::run_hedgehog_attention(baseline_fixture, kWindow, GetParam()));
-  for (const int perturbed_token : {0, 63, 64, 65, 130, 199}) {
+  // Token 0 has no earlier output to compare, so the first perturbed position is 1: every iteration must
+  // check at least one element, or it would pass without testing anything.
+  for (const int perturbed_token : {1, 63, 64, 65, 130, 199}) {
     HeadsFixture perturbed_fixture = baseline_fixture;
     for (int head_index = 0; head_index < 2; ++head_index) {
       const std::size_t row_start = (static_cast<std::size_t>(head_index) * 200 + perturbed_token) * 8;
@@ -153,6 +156,7 @@ TEST_P(ChunkwiseHybridAttention, should_leave_earlier_outputs_bit_identical_when
     for (int head_index = 0; head_index < 2; ++head_index) {
       const std::size_t head_offset = static_cast<std::size_t>(head_index) * 200 * 8;
       const std::size_t untouched_size = static_cast<std::size_t>(perturbed_token) * 8;
+      ASSERT_GT(untouched_size, 0U) << "a causality check that compares nothing proves nothing";
       EXPECT_TRUE(std::equal(baseline.begin() + head_offset, baseline.begin() + head_offset + untouched_size,
                              perturbed.begin() + head_offset))
           << "a change at token " << perturbed_token << " reached an earlier output of head " << head_index;
