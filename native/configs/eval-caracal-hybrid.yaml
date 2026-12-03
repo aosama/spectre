@@ -11,8 +11,10 @@ methods:
   caracal:
     d_model: 768
     head_count: 12
+  sliding_window:
+    window_size: 256
   layered:
-    layer_mixers: [caracal, caracal, softmax, caracal, caracal, softmax, caracal, caracal, softmax, caracal, caracal, softmax]
+    layer_mixers: [caracal, caracal, sliding_window, caracal, caracal, sliding_window, caracal, caracal, sliding_window, caracal, caracal, sliding_window]
 eval:
   mixer: layered
   split: test

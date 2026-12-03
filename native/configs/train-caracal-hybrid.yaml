@@ -1,11 +1,8 @@
-# E4 (#4): Caracal's Multi-Head Fourier (MHF) mixer in 8 of GPT-2 small's 12 blocks, softmax attention in
-# blocks 2, 5, 8 and 11 (the paper's "after every two MHF layers", our reading). Frozen-backbone recipe
-# of train-softmax-control.yaml: same data, steps, schedule, dropout, so the perplexity ratio against
-# the fine-tuned softmax control is like for like.
-#
-# TODO(E0.3, #25): blocks 2, 5, 8 and 11 become the 256-token sliding-window softmax mixer once that
-# lands. Until then they are full softmax, which is an upper bound on what the windowed layers can do,
-# so this hybrid's perplexity is optimistic; docs/deviations.md records it.
+# E4 (#4): Caracal's Multi-Head Fourier (MHF) mixer in 8 of GPT-2 small's 12 blocks, and 256-token
+# sliding-window softmax attention (the E0.3 mixer, #25) in blocks 2, 5, 8 and 11: the paper's
+# "after every two MHF layers", in our reading. Every block is sub-quadratic. Frozen-backbone recipe
+# of train-softmax-control.yaml: same data, steps, schedule and dropout, so the perplexity ratio
+# against the fine-tuned softmax control compares like with like.
 #
 # Run:  native/build/dev-local/mixbench_train --config native/configs/train-caracal-hybrid.yaml
 compute:
@@ -20,8 +17,10 @@ methods:
   caracal:
     d_model: 768
     head_count: 12
+  sliding_window:
+    window_size: 256
   layered:
-    layer_mixers: [caracal, caracal, softmax, caracal, caracal, softmax, caracal, caracal, softmax, caracal, caracal, softmax]
+    layer_mixers: [caracal, caracal, sliding_window, caracal, caracal, sliding_window, caracal, caracal, sliding_window, caracal, caracal, sliding_window]
 training:
   mixer: layered
   cotraining: false
