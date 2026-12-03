@@ -1,0 +1,31 @@
+# T6.2: WikiText-2 -> GPT-2 token blocks, in C++. Replaces
+# tools/datasets/export_wikitext2_tokens.py and writes the same file.
+#
+# Run from the repo root:
+#   ./native/build/dev-local/mixbench_tokenize --config native/configs/tokenize-wikitext2.yaml
+#
+# Paths are relative to the repo root. weights/ and data/ are git-ignored; point
+# them at the Hugging Face cache with symlinks (see native/README.md, "WikiText-2
+# tokenization"):
+#   GPT-2 snapshot of model `gpt2`: vocab.json and merges.txt
+#   dataset Salesforce/wikitext, config wikitext-2-raw-v1, revision
+#   b08601e04326c79dfdd32d625aee71d232d685c3: the three Parquet files
+#
+# Tokenization runs on the CPU and never touches the GPU.
+data:
+  # The output, and the file mixbench_train and mixbench_eval read.
+  tokens_path: data/wikitext2-gpt2-tokens.safetensors
+tokenize:
+  vocabulary_path: weights/gpt2-tokenizer/vocab.json
+  merges_path: weights/gpt2-tokenizer/merges.txt
+  train_parquet_path: data/wikitext-2-raw-v1/train.parquet
+  validation_parquet_path: data/wikitext-2-raw-v1/validation.parquet
+  test_parquet_path: data/wikitext-2-raw-v1/test.parquet
+  block_length: 1024
+  # SHA-256 of each split's little-endian int32 blocks, taken from the Python
+  # export (Issue #5, T6.2). Train 2347, validation 242 and test 277 blocks.
+  # A run that does not reproduce them stops before writing.
+  expected_sha256:
+    train: 4007ca1ded197406e2120a43fe297e558c355e88e46d5889fccd94c819e49a10
+    validation: 47fa01750b30f75e74fe380caa0976acfac326d64b0c046b09d940b09046e10c
+    test: bd923ea6e61d1d2ca19180ffad2ca4297434dc3afd5a8800678980b948acdf78

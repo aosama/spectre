@@ -7,6 +7,7 @@ All new research code lives here (Issue #5). It is a bench for comparing attenti
 - macOS on Apple silicon, Xcode command line tools with the Metal toolchain
 - CMake ≥ 3.27 and Ninja (`brew install cmake ninja`)
 - **MLX ≥ 0.32.5** (decision D2). yaml-cpp and GoogleTest are fetched automatically at pinned tags.
+- **Apache Arrow C++ with Parquet** and **utf8proc**, for the WikiText-2 reader and the GPT-2 tokenizer (T6.2): `brew install apache-arrow utf8proc` (Arrow 26.0.1 and utf8proc 2.12.0 are what the digests below were reproduced with). CMake stops with an install hint if either is missing. Only `mixbench_tokenize` and its tests link them, through the `mixbench_corpus` library.
 
 ### Installing MLX
 
@@ -105,7 +106,7 @@ The Python exporters were removed with the rest of the Python reference in T6.1,
 
 `compute.matmul_precision` is `float32` (default) or `tf32`. MLX defaults to TF32 matmul on GPUs with matrix units (Apple M5), which is about 8e-4 relative error and breaks parity, so the default is full float32; `tf32` roughly halves GPU eval time (baseline perplexity 30.33 becomes 30.29).
 
-`weights/gpt2-small.safetensors` and `data/wikitext2-gpt2-tokens.safetensors` are not in the repo. The token file is produced by the C++ tokenizer app `mixbench_tokenize --config native/configs/tokenize-wikitext2.yaml` (T6.2), which replaced the Python exporter (train 2347, validation 242, test 277 blocks of 1024). Point `gpt2.weights_path` at a local copy of the GPT-2 small safetensors file with a relative path; do not commit that path if it is machine-specific.
+`weights/gpt2-small.safetensors` and `data/wikitext2-gpt2-tokens.safetensors` are not in the repo. The token file is produced by `mixbench_tokenize` (see [WikiText-2 tokenization](#wikitext-2-tokenization); train 2347, validation 242, test 277 blocks of 1024). Point `gpt2.weights_path` at a local copy of the GPT-2 small safetensors file with a relative path; do not commit that path if it is machine-specific.
 
 Configs: `eval-gpt2-baseline.yaml` (softmax, test split), `train-r5-legacy.yaml` (legacy whole-window gate), `train-r10.yaml`, `train-r11.yaml` (chunk-0 init), and the two `*-cotraining.yaml` files (patience 3). SPECTRE configs set attention dropout to 0. The 8-epoch acceptance runs are these commands, launched by hand. They are not part of default ctest, and they are not given a test that pretends the run already happened.
 
@@ -113,9 +114,37 @@ Configs: `eval-gpt2-baseline.yaml` (softmax, test split), `train-r5-legacy.yaml`
 
 The T0.2 workflow (macOS arm64 runner, MLX v0.32.5 built from source and cached, then `cmake --preset ci`, build, `ctest --preset ci`) is kept in git history: `git show 1b8a759:.github/workflows/native.yml` (commit from PR #12; the PR ref also keeps it). Re-enable by restoring that file under `.github/workflows/`; the `ci` presets above are what it runs.
 
+## WikiText-2 tokenization
+
+`mixbench_tokenize --config native/configs/tokenize-wikitext2.yaml` reads the three WikiText-2 Parquet files (dataset `Salesforce/wikitext`, config `wikitext-2-raw-v1`, revision `b08601e04326c79dfdd32d625aee71d232d685c3`), joins each split's rows with `"\n"`, tokenizes with GPT-2's byte-level BPE (no BOS or EOS), cuts non-overlapping 1024-token blocks, drops the partial tail, and writes the int32 file that `data.tokens_path` names: tensors `train`, `validation`, `test`. This is the same corpus `reproduction/spectre_paper/data.py` produced with Hugging Face's fast `gpt2` tokenizer. The run takes about 1.2 s on the CPU and prints percent, elapsed and ETA.
+
+The inputs are not in the repo. `weights/`, `data/wikitext-2-raw-v1/` and the token file are git-ignored, so link the inputs from the Hugging Face cache once per clone (run from the repo root; if the cache is empty, fill it with `hf download gpt2 vocab.json merges.txt` and `hf download Salesforce/wikitext --repo-type dataset --revision b08601e04326c79dfdd32d625aee71d232d685c3 --include "wikitext-2-raw-v1/*"`):
+
+```sh
+GPT2_SNAPSHOT=~/.cache/huggingface/hub/models--gpt2/snapshots/607a30d783dfa663caf39e06633721c8d4cfcd7e
+WIKITEXT_SNAPSHOT=~/.cache/huggingface/hub/datasets--Salesforce--wikitext/snapshots/b08601e04326c79dfdd32d625aee71d232d685c3/wikitext-2-raw-v1
+mkdir -p weights/gpt2-tokenizer data/wikitext-2-raw-v1
+ln -sf "$GPT2_SNAPSHOT/vocab.json" weights/gpt2-tokenizer/vocab.json
+ln -sf "$GPT2_SNAPSHOT/merges.txt" weights/gpt2-tokenizer/merges.txt
+for split in train validation test; do
+  ln -sf "$WIKITEXT_SNAPSHOT/$split-00000-of-00001.parquet" "data/wikitext-2-raw-v1/$split.parquet"
+done
+./native/build/dev-local/mixbench_tokenize --config native/configs/tokenize-wikitext2.yaml
+```
+
+The corpus is pinned by the SHA-256 of each split's little-endian int32 bytes, taken from the Python export. The config carries the pins, and the app refuses to write a file that misses one. The `acceptance` test `WikiText2TokenDigests` checks the same numbers: `ctest --test-dir build/dev-local -L acceptance -R WikiText2 -V`.
+
+| Split | Shape | SHA-256 of the int32 bytes |
+|---|---|---|
+| train | (2347, 1024) | `4007ca1ded197406e2120a43fe297e558c355e88e46d5889fccd94c819e49a10` |
+| validation | (242, 1024) | `47fa01750b30f75e74fe380caa0976acfac326d64b0c046b09d940b09046e10c` |
+| test | (277, 1024) | `bd923ea6e61d1d2ca19180ffad2ca4297434dc3afd5a8800678980b948acdf78` |
+
+`tests/fixtures/gpt2_tokenizer_cases.tsv` holds token ids recorded once from the Python tokenizer (transformers 5.17.0) for 21 strings: contractions, digits, non-ASCII letters, emoji, whitespace runs, a literal `<|endoftext|>`. The component test `Gpt2TokenizerFixture` replays them against the real vocabulary. That vocabulary is over the repo's 1 MB file limit, so the test skips, with a message, when `weights/gpt2-tokenizer/` is not linked.
+
 ## Leakage probe
 
-`mixbench_leakage --config <file.yaml>` runs the causality probe (T4.1) on any registered mixer. It reports Tests A–E of the retired Python probe (`research/spectre_research/leakage.py`, removed in T6.1), plus Test E for prefix consistency, and exits 0 for "causal-consistent", 3 for a leak or a length-dependent layout, and 1 when the probe cannot run. Recipes: `leakage-gpt2-baseline.yaml` (stock attention, the control), `leakage-r5-legacy.yaml` (the T3.5 R5 checkpoint, expected to leak), and `leakage-r10.yaml` (the checkpoint from `train-r10.yaml`). Every new method has to pass it before its perplexity counts.
+`mixbench_leakage --config <file.yaml>` runs the causality probe (T4.1) on any registered mixer. It reports Tests A–D of the retired Python probe (`research/spectre_research/leakage.py`, removed in T6.1), plus Test E for prefix consistency, and exits 0 for "causal-consistent", 3 for a leak or a length-dependent layout, and 1 when the probe cannot run. Recipes: `leakage-gpt2-baseline.yaml` (stock attention, the control), `leakage-r5-legacy.yaml` (the T3.5 R5 checkpoint, expected to leak), and `leakage-r10.yaml` (the checkpoint from `train-r10.yaml`). Every new method has to pass it before its perplexity counts.
 
 ```sh
 ./native/build/dev-local/mixbench_leakage --config native/configs/leakage-gpt2-baseline.yaml
@@ -123,7 +152,7 @@ The T0.2 workflow (macOS arm64 runner, MLX v0.32.5 built from source and cached,
 
 ## Configuration
 
-Executables take exactly one `--config <file.yaml>` argument; there are no behavior-changing environment variables. A config file is a set of top-level sections (`compute`, `gpt2`, `data`, `methods`, `training`, `eval`), and each is parsed by its own loader, which rejects unknown keys and invalid values. `training.mixer` and `eval.mixer` name a registered mixer (`softmax`, `spectre`). Each method's own settings live under `methods.<name>` and only that method reads them:
+Executables take exactly one `--config <file.yaml>` argument; there are no behavior-changing environment variables. A config file is a set of top-level sections (`compute`, `gpt2`, `data`, `methods`, `training`, `eval`, `leakage`, `scaling`, `tokenize`), and each is parsed by its own loader, which rejects unknown keys and invalid values. `training.mixer` and `eval.mixer` name a registered mixer (`softmax`, `spectre`). Each method's own settings live under `methods.<name>` and only that method reads them:
 
 ```yaml
 methods:
@@ -155,14 +184,14 @@ Shared bench code, namespace `mixbench`, headers in `include/mixbench/`:
 - `src/params/`: named parameters, safetensors I/O and initializers.
 - `src/config/`: the experiment file.
 - `src/compute/`: matmul precision.
-- `src/data/`: the token-block loader.
+- `src/data/`: the token-block loader, and the T6.2 corpus pipeline (library `mixbench_corpus`): the WikiText-2 Parquet reader, GPT-2's byte alphabet, vocabulary and merges files, pre-tokenizer and BPE tokenizer, block cutting and writing, SHA-256 digests, and the step that sequences them.
 - `src/model/`: dropout, GPT-2 import and forward, the generic transplant, the mixer registry, and model assembly.
 - `src/train/`: AdamW, the schedule, clipping, checkpoints and the trainer.
 - `src/eval/`: perplexity.
 - `src/reporting/`: progress, elapsed and ETA lines, written under one lock.
 - `src/cli/`: the `--config` parser.
-- `apps/`: `mixbench_train` and `mixbench_eval`.
-- `tests/`: unit, component, fixtures and support.
+- `apps/`: `mixbench_train`, `mixbench_eval`, `mixbench_leakage`, `mixbench_scaling` and `mixbench_tokenize`.
+- `tests/`: unit, component, acceptance, fixtures and support.
 
 Methods, one folder each:
 - `methods/softmax_attention/`: the GPT-2 baseline mixer.

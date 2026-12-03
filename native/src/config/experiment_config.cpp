@@ -1,6 +1,7 @@
 #include "mixbench/experiment_config.hpp"
 
 #include <array>
+#include <map>
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
@@ -14,8 +15,9 @@ namespace mixbench {
 
 namespace {
 
-constexpr std::array<std::string_view, 9> kTopLevelKeys = {
-    "compute", "gpt2", "data", "methods", "training", "eval", "leakage", "scaling", "gpu_profile"};
+constexpr std::array<std::string_view, 10> kTopLevelKeys = {
+    "compute", "gpt2",    "data",     "methods",     "training",
+    "eval",    "leakage", "scaling", "gpu_profile", "tokenize"};
 
 constexpr std::array<std::string_view, 2> kComputeKeys = {"device", "matmul_precision"};
 constexpr std::array<std::string_view, 2> kGpt2Keys = {"head_count", "weights_path"};
@@ -48,6 +50,10 @@ constexpr std::array<std::string_view, 8> kScalingKeys = {"sequence_lengths", "b
                                                           "output_directory", "cases"};
 constexpr std::array<std::string_view, 5> kScalingCaseKeys = {"label", "mixer", "settings", "max_sequence_length",
                                                               "maximum_time_slope"};
+constexpr std::array<std::string_view, 7> kTokenizeKeys = {
+    "vocabulary_path",         "merges_path",  "train_parquet_path", "validation_parquet_path",
+    "test_parquet_path",       "block_length", "expected_sha256"};
+constexpr std::array<std::string_view, 3> kSplitKeys = {"train", "validation", "test"};
 constexpr std::array<std::string_view, 6> kLeakageKeys = {"mixer",          "split",          "block_count",
                                                           "split_position", "prefix_lengths", "checkpoint_path"};
 constexpr std::array<std::string_view, 6> kGpuProfileKeys = {"mixer",      "sequence_length", "d_model",
@@ -394,6 +400,64 @@ GpuProfileConfig read_gpu_profile(const YAML::Node& section) {
   return profile;
 }
 
+std::string read_non_empty_text(const YAML::Node& section, const char* section_name, const char* key_name) {
+  std::string text = read_text(section, section_name, key_name);
+  if (text.empty()) {
+    throw std::invalid_argument(std::string(section_name) + " key '" + key_name + "' must be non-empty");
+  }
+  return text;
+}
+
+bool is_sha256_hex(const std::string& digest_text) {
+  if (digest_text.size() != 64) {
+    return false;
+  }
+  for (const char digest_character : digest_text) {
+    const bool is_lower_hex =
+        (digest_character >= '0' && digest_character <= '9') || (digest_character >= 'a' && digest_character <= 'f');
+    if (!is_lower_hex) {
+      return false;
+    }
+  }
+  return true;
+}
+
+std::map<std::string, std::string> read_expected_sha256(const YAML::Node& section) {
+  std::map<std::string, std::string> expected_sha256_by_split;
+  if (!section["expected_sha256"]) {
+    return expected_sha256_by_split;
+  }
+  const YAML::Node digests_node = section["expected_sha256"];
+  if (!digests_node.IsMap()) {
+    throw std::invalid_argument("tokenize expected_sha256 must map split names to digests");
+  }
+  reject_unknown_keys(digests_node, "tokenize expected_sha256", kSplitKeys);
+  for (const auto& split_and_digest : digests_node) {
+    const std::string split_name = split_and_digest.first.Scalar();
+    const std::string digest_text = scalar_text(split_and_digest.second);
+    if (!is_sha256_hex(digest_text)) {
+      throw std::invalid_argument("tokenize expected_sha256 for " + split_name +
+                                  " must be 64 lower-case hex digits, got '" + digest_text + "'");
+    }
+    expected_sha256_by_split.emplace(split_name, digest_text);
+  }
+  return expected_sha256_by_split;
+}
+
+WikiText2TokenizeConfig read_tokenize(const YAML::Node& section) {
+  reject_unknown_keys(section, "tokenize", kTokenizeKeys);
+  WikiText2TokenizeConfig tokenize;
+  tokenize.vocabulary_path = read_non_empty_text(section, "tokenize", "vocabulary_path");
+  tokenize.merges_path = read_non_empty_text(section, "tokenize", "merges_path");
+  tokenize.train_parquet_path = read_non_empty_text(section, "tokenize", "train_parquet_path");
+  tokenize.validation_parquet_path = read_non_empty_text(section, "tokenize", "validation_parquet_path");
+  tokenize.test_parquet_path = read_non_empty_text(section, "tokenize", "test_parquet_path");
+  tokenize.block_length = read_int(section, "tokenize", "block_length");
+  require_positive(tokenize.block_length, "block_length");
+  tokenize.expected_sha256_by_split = read_expected_sha256(section);
+  return tokenize;
+}
+
 template <typename section_type>
 const section_type& require_section(const std::optional<section_type>& section, const char* section_name) {
   if (!section) {
@@ -453,6 +517,9 @@ ExperimentConfig parse_experiment_config(const std::string& yaml_text) {
   if (document["gpu_profile"]) {
     experiment.gpu_profile = read_gpu_profile(require_mapping(document, "gpu_profile"));
   }
+  if (document["tokenize"]) {
+    experiment.tokenize = read_tokenize(require_mapping(document, "tokenize"));
+  }
   return experiment;
 }
 
@@ -496,6 +563,10 @@ const ScalingBenchmarkConfig& require_scaling(const ExperimentConfig& experiment
 
 const GpuProfileConfig& require_gpu_profile(const ExperimentConfig& experiment) {
   return require_section(experiment.gpu_profile, "gpu_profile");
+}
+
+const WikiText2TokenizeConfig& require_tokenize(const ExperimentConfig& experiment) {
+  return require_section(experiment.tokenize, "tokenize");
 }
 
 const LeakageProbeConfig& require_leakage(const ExperimentConfig& experiment) {

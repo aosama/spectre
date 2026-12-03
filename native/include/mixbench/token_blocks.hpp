@@ -10,7 +10,8 @@ namespace mixbench {
 
 // WikiText-2 cut into non-overlapping token blocks (Issue #5, T3.1).
 // The file is int32 safetensors with exactly three tensors: train, validation, test.
-// Tokenization stays in Python; this loader only reads the exported file.
+// mixbench_tokenize (wikitext2_tokenization.hpp, T6.2) writes the file; this
+// loader only reads it, so training never tokenizes.
 struct TokenBlocks {
   int block_length = 0;
   mlx::core::array train;        // (block_count, block_length) int32

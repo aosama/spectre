@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -117,6 +118,21 @@ struct GpuProfileConfig {
   std::string report_title;
 };
 
+// The `tokenize` section, read by mixbench_tokenize (Issue #5, T6.2). The app
+// writes the token-block file that `data.tokens_path` names, so the file the
+// tokenizer writes is the file training and evaluation read.
+struct WikiText2TokenizeConfig {
+  std::string vocabulary_path;   // GPT-2 vocab.json
+  std::string merges_path;       // GPT-2 merges.txt
+  std::string train_parquet_path;
+  std::string validation_parquet_path;
+  std::string test_parquet_path;
+  int block_length = 0;
+  // Optional pin: split name -> lower-case hex SHA-256 of its int32 blocks. A
+  // split that misses its pin stops the run before anything is written.
+  std::map<std::string, std::string> expected_sha256_by_split;
+};
+
 struct ExperimentConfig {
   // `methods:` children, as YAML text; each method parses its own (method_sections.hpp).
   MethodSections method_sections;
@@ -128,6 +144,7 @@ struct ExperimentConfig {
   std::optional<LeakageProbeConfig> leakage;
   std::optional<ScalingBenchmarkConfig> scaling;
   std::optional<GpuProfileConfig> gpu_profile;
+  std::optional<WikiText2TokenizeConfig> tokenize;
 };
 
 // Throws std::invalid_argument for an unknown key, a missing required key, or a
@@ -148,5 +165,6 @@ const EvaluationConfig& require_evaluation(const ExperimentConfig& experiment);
 const LeakageProbeConfig& require_leakage(const ExperimentConfig& experiment);
 const ScalingBenchmarkConfig& require_scaling(const ExperimentConfig& experiment);
 const GpuProfileConfig& require_gpu_profile(const ExperimentConfig& experiment);
+const WikiText2TokenizeConfig& require_tokenize(const ExperimentConfig& experiment);
 
 }  // namespace mixbench
